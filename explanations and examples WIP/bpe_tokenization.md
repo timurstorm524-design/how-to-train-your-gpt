@@ -1,85 +1,65 @@
-# BPE Tokenization: Turning Words into Numbers
+# BPE-токенизация: слова превращаем в числа
 
-## What is it
+## Что это
 
-BPE stands for Byte Pair Encoding. It is the first thing a
-language model does when it reads text. BPE takes a sentence like
-*The cat sat on the mat* and turns it into a list of numbers like
-[464, 3797, 3332, 319, 262, 2603].
+`BPE` — Byte Pair Encoding, склейка частых пар символов в куски. Это первое, что языковая модель делает с текстом. BPE берёт предложение вроде *The cat sat on the mat* и превращает его в список чисел вроде [464, 3797, 3332, 319, 262, 2603].
 
-Computers do not understand letters. They only understand numbers.
-Every pixel on your screen is a number. Every sound from your
-speaker is a number. Every key you press is a number. When we
-want a computer to understand language we must turn the language
-into numbers first. BPE is how we do it.
+`token` — токен, кусок текста, с которым работает модель.
 
-## Where is it used
+Компьютер не понимает буквы. Он понимает только числа. Каждый пиксель на экране — число. Каждый звук из колонки — число. Каждая нажатая клавиша — число. Хочешь, чтобы компьютер понял язык — сначала преврати язык в числа. BPE это и делает.
 
-BPE is the very first step in every language model pipeline. It
-sits between the raw text and the embedding layer.
+`embedding` — эмбеддинг, вектор смысла токена. После BPE как раз идёт слой эмбеддинга.
+
+## Где живёт
+
+BPE — самый первый шаг в трубе любой языковой модели. Стоит между сырым текстом и слоем эмбеддинга.
 
 ```
-Raw text: "The cat sat on the mat"
+Сырой текст: "The cat sat on the mat"
     ↓
-BPE tokenizer
+BPE-токенизатор
     ↓
-Token IDs: [464, 3797, 3332, 319, 262, 2603]
+ID токенов: [464, 3797, 3332, 319, 262, 2603]
     ↓
-Embedding layer
+Слой эмбеддинга
     ↓
-Vectors for the attention layer
+Векторы для слоя attention
 ```
 
-GPT-2 GPT-3 and GPT-4 all use BPE. LLaMA and Mistral use a
-variant called SentencePiece that is based on the same idea.
+`attention` — внимание: модель решает, на какие слова смотреть.
 
-## Why we need it
+GPT-2, GPT-3 и GPT-4 крутят BPE. LLaMA и Mistral крутят вариант SentencePiece — та же идея.
 
-Imagine giving every English word its own number. The word *cat*
-is number 9246. The word *the* is number 279. This works for
-common words. But what about rare words.
+## Зачем
 
-English has over one million words. Most of them are rare. Words
-like *antidisestablishmentarianism* appear maybe once in a billion
-sentences. If we give every rare word its own number we need a
-giant vocabulary. The model becomes slow and wastes space.
+Представь: каждому английскому слову свой номер. Слово *cat* это 9246. Слово *the* это 279. Для частых слов работает. А редкие?
 
-Worse still new words appear all the time. *Rizz* is a word now.
-*Skibidi* is a word now. If the vocabulary was fixed when the
-model was trained the model cannot handle any word that was
-invented after training. It would see an unknown symbol and fail.
+В английском больше миллиона слов. Большая часть редкие. Слова вроде *antidisestablishmentarianism* встречаются раз на миллиард предложений. Дать каждому редкому слову свой номер — словарь станет гигантским. Модель станет медленной и будет зря жрать место.
 
-BPE solves this by breaking words into pieces called subwords.
-Common words stay whole. *The* becomes one token. *Cat* becomes
-one token. Rare words get split into smaller pieces.
+Хуже: новые слова появляются постоянно. *Rizz* теперь слово. *Skibidi* теперь слово. Если словарь заморозили на обучении, модель не умеет ни одно слово, которое придумали после. Увидит неизвестный символ и сломается.
+
+BPE это чинит: режет слова на куски — subwords. Частые слова остаются целыми. *The* — один токен. *Cat* — один токен. Редкие слова режутся на более мелкие куски.
 
 ```
-Common:   "cat"           → [9246]        (one token)
-Common:   "the"           → [279]         (one token)
-Rare:     "unbelievably"  → [437, 16289, 11387]   (three tokens)
-New word: "rizz"          → [r, i, z, z] (still works via character tokens)
+Частое:   "cat"           → [9246]        (один токен)
+Частое:   "the"           → [279]         (один токен)
+Редкое:   "unbelievably"  → [437, 16289, 11387]   (три токена)
+Новое:    "rizz"          → [r, i, z, z] (всё равно работает через символы)
 ```
 
-Since every character is also a token the model can represent any
-word ever invented or yet to be invented. It just might need more
-tokens for unfamiliar words.
+Раз каждый символ тоже токен, модель может представить любое слово — уже придуманное или ещё нет. Просто незнакомым словам понадобится больше токенов.
 
-## When was it invented
+## Когда придумали
 
-BPE was invented in 1994 for data compression. It was repurposed
-for language in 2016 by researchers at Google who needed a better
-way to handle rare words in machine translation. GPT-1 adopted it
-in 2018 and every GPT model has used it since.
+BPE придумали в 1994 для сжатия данных. В 2016 его переложили на язык исследователи Google: нужен был лучший способ держать редкие слова в машинном переводе. GPT-1 взял это в 2018, и каждый GPT с тех пор крутит BPE.
 
-## How it works: build a vocabulary from scratch
+## Как это работает: собираем словарь с нуля
 
-The best way to understand BPE is to watch it build a vocabulary
-from a tiny example. We will use just four words and see how the
-algorithm merges pairs of characters.
+Лучший способ понять BPE — посмотреть, как он собирает словарь на крошечном примере. Четыре слова. Смотрим, как алгоритм склеивает пары символов.
 
-### Starting point
+### Старт
 
-Our training text has four words with spaces marked as `_`:
+В обучающем тексте четыре слова, пробел помечен как `_`:
 
 ```
 l o w _
@@ -88,31 +68,30 @@ l o w e s t _
 l o w e s t _
 ```
 
-Each character is its own token. Our vocabulary has nine tokens:
+Каждый символ — свой токен. В словаре девять токенов:
 
 ```
-{l, o, w, e, r, s, t, _, total=9}
+{l, o, w, e, r, s, t, _, всего=9}
 ```
 
-### Round 1: merge the most frequent pair
+### Раунд 1: склеиваем самую частую пару
 
-Count every pair of characters that appear next to each other.
+Считаем каждую пару символов, которые стоят рядом.
 
 ```
-lo: appears 4 times  (l+o in every word)
-ow: appears 4 times  (o+w in every word)
-w_: appears 2 times  (w+_ before space)
-_e: appears 2 times  (_+e in lower and lowest)
-er: appears 2 times  (e+r in lower)
-es: appears 2 times  (e+s in lowest twice)
-st: appears 2 times  (s+t in lowest twice)
-... all other pairs appear once or zero times
+lo: 4 раза  (l+o в каждом слове)
+ow: 4 раза  (o+w в каждом слове)
+w_: 2 раза  (w+_ перед пробелом)
+_e: 2 раза  (_+e в lower и lowest)
+er: 2 раза  (e+r в lower)
+es: 2 раза  (e+s в lowest дважды)
+st: 2 раза  (s+t в lowest дважды)
+... все остальные пары один раз или ноль
 ```
 
-The pair *lo* appears four times. That is the most. We merge *l*
-and *o* into a new token called *lo*.
+Пара *lo* встречается четыре раза. Это максимум. Склеиваем *l* и *o* в новый токен *lo*.
 
-Our text becomes:
+Текст становится таким:
 
 ```
 lo w _
@@ -121,25 +100,22 @@ lo w e s t _
 lo w e s t _
 ```
 
-Our vocabulary now has ten tokens. We added *lo* as a new token.
+В словаре теперь десять токенов. Добавили *lo*.
 
-### Round 2: the next most frequent pair
+### Раунд 2: следующая самая частая пара
 
-Count again:
+Считаем снова:
 
 ```
-low: appears 4 times  (lo+w in every word)
-w_: appears 2 times
-_e: appears 2 times
-er: appears 2 times
-es: appears 2 times
-st: appears 2 times
+low: 4 раза  (lo+w в каждом слове)
+w_: 2 раза
+_e: 2 раза
+er: 2 раза
+es: 2 раза
+st: 2 раза
 ```
 
-The pair *lo* and *w* appears four times. Wait that sounds wrong.
-Let me be more precise. We count *adjacent* pairs in the current
-text. After round 1 our tokens are *lo* and *w* sitting next to
-each other. So the pair is {lo, w}. We merge them into *low*.
+Пара *lo* и *w* встречается четыре раза. Уточню. Считаем *соседние* пары в текущем тексте. После раунда 1 токены *lo* и *w* сидят рядом. Значит пара — {lo, w}. Склеиваем их в *low*.
 
 ```
 low _
@@ -148,151 +124,118 @@ low e s t _
 low e s t _
 ```
 
-Vocabulary now has eleven tokens. We keep going.
+В словаре одиннадцать токенов. Идём дальше.
 
-### Round 3
+### Раунд 3
 
-Count pairs:
-
-```
-low_: appears 2 times  (low+_ then low appears twice more but low+_ appears twice)
-_e: appears 2 times
-er: appears 2 times
-es: appears 2 times
-st: appears 2 times
-```
-
-Wait. Let me count more carefully. The pair {low, _} appears twice
-at the start. But what about the other instances of *low*. They
-are not adjacent to *_*. They are adjacent to *e*. So low+e
-appears twice too.
-
-Let me do this more carefully:
+Считаем пары:
 
 ```
-Adjacent pairs after round 2:
-Position 1-2: {lo, w} merged to {low} already done
-"But we already merged lo+w to low, so now what"
-
-Actually the merge process continues. After each merge we scan
-again. Let me skip the repetitive counting and show the final
-result after many rounds.
+low_: 2 раза  (low+_ — low встречается ещё, но low+_ именно дважды)
+_e: 2 раза
+er: 2 раза
+es: 2 раза
+st: 2 раза
 ```
 
-### The final result after all merges
+Считаю аккуратнее. Пара {low, _} встречается дважды в начале. А остальные *low*? Они не стоят рядом с `_*`. Они стоят рядом с *e*. Значит low+e тоже дважды.
 
-After enough rounds the algorithm stops when no pair appears more
-than once or when we reach our target vocabulary size. For our
-tiny example here is what the vocabulary might look like:
+Ещё аккуратнее:
 
 ```
-Single characters: l, o, w, e, r, s, t, _
-Pairs merged: lo, ow, low, er, es, st, est, low_, __ (space)
+Соседние пары после раунда 2:
+Позиции 1-2: {lo, w} уже склеены в {low}
+Дальше снова сканируем после каждой склейки.
+Повторять подсчёт скучно — ниже финал после многих раундов.
 ```
 
-Now the word *lower* becomes three tokens: *low* + *er* + *_*.
-The word *lowest* becomes two tokens: *low* + *est*.
+### Финал после всех склеек
 
-We built this from scratch. Real BPE tokenizers like GPT-2 use
-50 thousand merges. They start from all 256 possible byte values
-and merge the most frequent byte pairs across billions of words.
-The result is a vocabulary that can represent any text in any
-language using a small set of reusable pieces.
+Алгоритм останавливается, когда ни одна пара не встречается больше одного раза или когда словарь дошёл до нужного размера. На нашем крошечном примере словарь может выглядеть так:
 
-## How GPT-2 tokenizes real text
+```
+Одиночные символы: l, o, w, e, r, s, t, _
+Склеенные пары: lo, ow, low, er, es, st, est, low_, __ (пробел)
+```
 
-You do not need to build your own vocabulary. We can use the one
-GPT-2 already trained. Here is a small program that shows how
-text becomes tokens.
+Теперь слово *lower* — три токена: *low* + *er* + *_*.
+Слово *lowest* — два токена: *low* + *est*.
+
+Мы собрали это с нуля. Настоящие BPE-токенизаторы вроде GPT-2 делают 50 тысяч склеек. Стартуют со всех 256 возможных значений байта и склеивают самые частые пары байтов по миллиардам слов. На выходе словарь, который умеет любой текст на любом языке из небольшого набора многоразовых кусков.
+
+## Как GPT-2 режет настоящий текст
+
+Свой словарь собирать не надо. Можно взять тот, который уже выучил GPT-2. Маленькая программа показывает, как текст становится токенами.
 
 ```python
 import tiktoken
 
 tokenizer = tiktoken.get_encoding("gpt2")
 
-# Common words stay whole
+# ЧТО: частые слова остаются целыми
 print(tokenizer.encode("the cat sat"))
-# Output: [1169, 3797, 3332]  -- three tokens for three words
+# Выход: [1169, 3797, 3332]  -- три токена на три слова
 
-# Rare words get split
+# ЧТО: редкие слова режутся
 print(tokenizer.encode("antidisestablishmentarianism"))
-# Output: [378, 420, 1634, 2013, 82, 622, 441, 979, 389]
-# Nine tokens for one very long word
+# Выход: [378, 420, 1634, 2013, 82, 622, 441, 979, 389]
+# Девять токенов на одно очень длинное слово
 
-# Show the pieces of the rare word
+# ЧТО: куски редкого слова
 pieces = [tokenizer.decode([t]) for t in
           tokenizer.encode("antidisestablishmentarianism")]
 print(pieces)
-# Output: ['ant', 'idis', 'establish', 'ment', 'ar', 'ian', 'ism']
+# Выход: ['ant', 'idis', 'establish', 'ment', 'ar', 'ian', 'ism']
 
-# New words still work character by character
+# ЧТО: новые слова всё равно работают по символам
 print(tokenizer.encode("skibidirizz"))
-# Output: [87, 68, 73, 390, 68, 73, 89, 416, 89, 89]
+# Выход: [87, 68, 73, 390, 68, 73, 89, 416, 89, 89]
 
-# Emojis work too
+# ЧТО: эмодзи тоже
 print(tokenizer.encode("Hello 😊 world"))
-# Output: [15496, 52430, 23530, 248, 995]
+# Выход: [15496, 52430, 23530, 248, 995]
 ```
 
-## Space handling
+## Как живут пробелы
 
-GPT-2 uses a clever trick for spaces. Instead of a space being
-its own token it attaches the space to the start of the next
-word. The word *cat* with a space before it is a different token
-than *cat* without a space. This saves tokens because spaces
-before words are more common than spaces alone.
+У GPT-2 хитрый трюк с пробелами. Пробел не отдельный токен — он прилипает к началу следующего слова. Слово *cat* с пробелом перед ним — другой токен, чем *cat* без пробела. Это экономит токены: пробел перед словом встречается чаще, чем пробел в одиночку.
 
 ```
-"cat"      → token 3797
-" cat"     → token 3797 with a space prefix (different representation)
-"the cat"  → [1169, 3797] -- the space is part of the cat token
+"cat"      → токен 3797
+" cat"     → токен 3797 с префиксом-пробелом (другое представление)
+"the cat"  → [1169, 3797] -- пробел сидит внутри токена cat
 ```
 
-This is why GPT-2 tokenizers are more efficient for English text.
-Every space is baked into the word that follows instead of being
-a separate token.
+Поэтому токенизаторы GPT-2 эффективнее на английском тексте. Каждый пробел запечён в слово, которое за ним, а не живёт отдельным токеном.
 
-## Special tokens
+## Спецтокены
 
-Not all tokens represent text. Some are special markers.
+Не все токены — текст. Некоторые — специальные маркеры.
 
-| Token | Meaning |
+| Токен | Смысл |
 |---|---|
-| `<|endoftext|>` | Marks the end of a document. Critical for training. Without it the model thinks two different books are one continuous story. |
-| Beginning of text markers | Some tokenizers add a token at the very start of every sequence. GPT-2 does not. |
-| Padding tokens | Used when multiple sentences have different lengths and need to be the same size for batch processing. |
+| `<\|endoftext\|>` | Конец документа. На обучении критично. Без него модель думает, что две разные книги — одна сплошная история. |
+| Маркеры начала текста | Некоторые токенизаторы кладут токен в самое начало каждой последовательности. GPT-2 — нет. |
+| Padding-токены | Когда у нескольких предложений разная длина и их надо выровнять для обработки пачкой (batch). |
 
-## Vocabulary size matters
+## Размер словаря важен
 
-The number of tokens in the vocabulary is a tradeoff.
+Число токенов в словаре — сделка.
 
-| Vocab size | Pros | Cons |
+| Размер словаря | Плюсы | Минусы |
 |---|---|---|
-| Small (5K) | Fast model output layer | Words get split into too many pieces and lose meaning |
-| Medium (50K) | Sweet spot for English | Some rare words still split |
-| Large (250K) | Most words stay whole | Output layer is huge and slow |
+| Маленький (5K) | Быстрый выходной слой модели | Слова режутся на слишком много кусков и теряют смысл |
+| Средний (50K) | Золотая середина для английского | Часть редких слов всё ещё режется |
+| Большой (250K) | Большинство слов остаются целыми | Выходной слой огромный и медленный |
 
-GPT-2 uses 50257 tokens. This is about fifty thousand merges plus
-256 base byte tokens plus one special token. This has proven to
-be the best balance for English text. Most modern models use
-somewhere between thirty thousand and one hundred thousand tokens.
+У GPT-2 50257 токенов. Это примерно пятьдесят тысяч склеек плюс 256 базовых байтовых токенов плюс один спецтокен. Для английского текста это лучший баланс. Большинство современных моделей живут где-то между тридцатью и ста тысячами токенов.
 
-## What you need to remember
+## Что запомнить
 
-BPE breaks text into small reusable pieces. Common words stay as
-one piece. Rare words get split into smaller pieces. New words
-fall back to individual characters.
+BPE режет текст на маленькие многоразовые куски. Частые слова остаются одним куском. Редкие режутся на более мелкие. Новые слова откатываются до отдельных символов.
 
-Every language model starts with a tokenizer. If the tokenizer is
-bad the model will be bad. It does not matter how smart the
-attention is if the words it receives make no sense. Tokenization
-is the foundation. Everything else builds on top.
+Каждая языковая модель начинается с токенизатора. Плохой токенизатор — плохая модель. Неважно, насколько умный attention, если слова, которые он получает, не имеют смысла. Токенизация — фундамент. Всё остальное стоит на нём.
 
-The vocabulary is built by repeatedly merging the most frequent
-pair of adjacent tokens. Start from single characters. Merge the
-most common pair. Repeat until you have enough tokens. The merges
-are saved as rules. When new text arrives the rules are applied
-in order to split the text into the same vocabulary.
+Словарь собирается так: снова и снова склеиваем самую частую пару соседних токенов. Старт — одиночные символы. Склеиваем самую частую пару. Повторяем, пока токенов не хватит. Склейки сохраняются как правила. Приходит новый текст — правила применяются по порядку и режут текст в тот же словарь.
 
-This simple idea from 1994 is still powering every modern AI
-language system today.
+Простая идея 1994 года до сих пор крутит каждую современную языковую систему.

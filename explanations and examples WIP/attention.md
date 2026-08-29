@@ -1,224 +1,166 @@
-# Attention : How Words Talk To Each Other
+# Attention: как слова разговаривают друг с другом
 
-## What is it
+## Что это
 
-Attention is how a language model decides which words are
-important when it reads a sentence.
+`attention` — внимание: модель решает, на какие слова смотреть, когда читает предложение.
 
-Imagine you are at a loud party. Ten people are talking at the
-same time. You are trying to understand one person. You do not
-listen to everyone equally. You pay more attention to the person
-you are talking to. You pay less attention to the person across
-the room. Your brain naturally focuses on what matters.
+Ты на шумной вечеринке. Десять человек говорят одновременно. Ты пытаешься понять одного. Ты не слушаешь всех одинаково. Больше внимания тому, с кем говоришь. Меньше тому, кто через всю комнату. Мозг сам фокусируется на том, что важно.
 
-Attention does the same thing for words. When the model reads a
-sentence it looks at all the words at once. Then it decides how
-much to care about each word. The word it cares about most gets
-the most weight. The word it cares about least gets almost no
-weight. Then it combines all the words together with these
-weights. The result is a new understanding of the current word
-that includes information from every other word that matters.
+Attention делает то же со словами. Модель читает предложение и смотрит на все слова сразу. Потом решает, насколько каждое слово сейчас важно. Слово, которое важнее всех, получает самый большой вес. Слово, которое почти не важно, получает почти ноль. Потом модель смешивает все слова с этими весами. На выходе новое понимание текущего слова: в нём информация из каждого другого слова, которое имеет значение.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `embedding` — эмбеддинг, вектор смысла токена.
 
-Attention is the heart of every transformer model. It sits inside
-each transformer block. The model runs attention once per block.
-If the model has twelve blocks it runs attention twelve times.
-Each time the words get better at understanding each other.
+## Где живёт
+
+Attention — сердце каждого Transformer. Сидит внутри каждого блока Transformer. Модель гоняет attention один раз на блок. Двенадцать блоков — attention двенадцать раз. Каждый раз слова лучше понимают друг друга.
 
 ```
-Sentence → Embeddings → [Attention → FFN] × 12 → Output
+Предложение → Embeddings → [Attention → FFN] × 12 → Выход
 ```
 
-## Why we need it
+## Зачем
 
-Before attention existed models read words one at a time from
-left to right. By the time they reached the end of a sentence
-they had forgotten what was at the start. Like a person who
-forgets the beginning of a story by the time you finish telling
-it. Attention fixes this by letting the model look at every word
-at the same time. No forgetting. No fading memory.
+До attention модели читали слова по одному, слева направо. К концу предложения начало уже забыто. Как человек, который к финалу истории не помнит, с чего она началась. Attention это чинит: модель смотрит на все слова одновременно. Без забывания. Без выцветающей памяти.
 
-Here is a concrete example:
+Конкретный пример:
 
 ```
 "The cat sat on the mat because it was warm"
 ```
 
-What does *it* mean here. A human knows it means the mat. Not the
-cat. How do we know. Because warmth is a property of objects like
-mats. Not of animals like cats. We connect the word *warm* with
-the word *mat* and ignore the word *cat*. We do this without
-thinking. It is automatic.
+Что здесь значит *it*. Человек знает: коврик. Не кот. Почему. Теплота — свойство вещей вроде ковриков. Не животных вроде котов. Мы связываем слово *warm* со словом *mat* и игнорируем *cat*. Делаем это не думая. Автоматом.
 
-A model without attention reads left to right. By the time it
-reaches the word *it* the word *mat* was six words ago. The signal
-has faded. The model cannot remember. It might think *it* refers
-to *cat* which makes no sense with the word *warm*.
+Модель без attention читает слева направо. К слову *it* слово *mat* было шесть слов назад. Сигнал выцвел. Модель не помнит. Может решить, что *it* это *cat* — а с *warm* это не сходится.
 
-With attention the word *it* can look back at every word that
-came before. It sees *mat* and notices that *mat* is connected to
-*warm*. It sees *cat* and notices that *cat* is less connected to
-*warm*. It puts more weight on *mat*. The model resolves the
-meaning correctly.
+С attention слово *it* может оглянуться на каждое слово до него. Видит *mat* и замечает: *mat* связан с *warm*. Видит *cat* и замечает: *cat* с *warm* связан слабее. Кладёт больше веса на *mat*. Смысл сходится правильно.
 
-## When was it invented
+## Когда придумали
 
-Attention was introduced in 2017 in a paper called Attention Is
-All You Need. The title was bold. The authors claimed you do not
-need any other mechanism. Just attention is enough. They were
-right. Every major language model since 2018 has been built
-entirely on attention.
+Attention появился в 2017 в статье Attention Is All You Need. Название было наглое. Авторы сказали: других механизмов не надо. Хватит одного attention. Они оказались правы. Каждая крупная языковая модель с 2018 собрана целиком на attention.
 
-## How it works : a step by step story
+## Как это работает: история по шагам
 
-Let us trace through a real example with three words and real
-numbers. You can follow along and see every calculation.
+Пройдём настоящий пример на трёх словах и настоящих числах. Можно идти следом и видеть каждый расчёт.
 
-### The setup
+### Расклад
 
-We have three words in our sentence. The model gave each word a
-vector of four numbers. These numbers represent the meaning.
+В предложении три слова. Модель дала каждому слову вектор из четырёх чисел. Эти числа — смысл.
 
 ```
-Word 0 ("I"):    [ 0.5,  0.2, -0.3,  0.8]
-Word 1 ("love"): [ 0.1, -0.5,  0.7, -0.2]
-Word 2 ("dogs"): [ 0.9,  0.3, -0.1, -0.5]
+Слово 0 ("I"):    [ 0.5,  0.2, -0.3,  0.8]
+Слово 1 ("love"): [ 0.1, -0.5,  0.7, -0.2]
+Слово 2 ("dogs"): [ 0.9,  0.3, -0.1, -0.5]
 ```
 
-The model wants to understand the word *dogs*. But it should think
-about *I* and *love* too because they give context. *I love dogs*
-is different from *I fear dogs*. The words around *dogs* matter.
+Модель хочет понять слово *dogs*. Но должна думать и про *I*, и про *love*: они дают контекст. *I love dogs* — не то же самое, что *I fear dogs*. Слова вокруг *dogs* важны.
 
-### Step 1 : Create three things for each word
+### Шаг 1: на каждое слово три вещи
 
-The model takes each word and multiplies it by three learned
-matrices. The result is three new vectors called Query Key and
-Value. Every word gets its own Q K V.
+Модель берёт каждое слово и умножает его на три выученные матрицы. На выходе три новых вектора: Query, Key и Value. У каждого слова свой Q, K, V.
+
+Q/K/V — `Query`, `Key`, `Value` (запрос, ключ, значение).
 
 ```
-Query = "What am I looking for?"
-Key   = "What do I have to offer?"
-Value = "This is my actual content"
+Query = «что я ищу?»
+Key   = «что я могу предложить?»
+Value = «вот моё настоящее содержимое»
 ```
 
-Think of it like a dating app. The Query is your profile saying
-what you want. The Key is everyone else saying what they offer.
-When your Query matches someone's Key you pay attention to them.
+Как в приложении знакомств. Query — твоя анкета: чего хочешь. Key — все остальные: что предлагают. Query совпал с чьим-то Key — ты на этого человека смотришь.
 
-After the matrix multiplication our three words become:
+После умножения на матрицы наши три слова становятся такими:
 
 ```
-Word    | Query              | Key                | Value
-"I"     | [ 0.8,  0.1]      | [ 0.6, -0.3]      | [ 0.4,  0.9]
-"love"  | [-0.2,  0.7]      | [ 0.1,  0.5]      | [-0.3,  0.2]
-"dogs"  | [ 0.5, -0.4]      | [-0.4,  0.8]      | [ 0.7, -0.1]
+Слово    | Query              | Key                | Value
+"I"      | [ 0.8,  0.1]      | [ 0.6, -0.3]      | [ 0.4,  0.9]
+"love"   | [-0.2,  0.7]      | [ 0.1,  0.5]      | [-0.3,  0.2]
+"dogs"   | [ 0.5, -0.4]      | [-0.4,  0.8]      | [ 0.7, -0.1]
 ```
 
-Each vector has only two numbers here to keep things simple. Real
-models use 64 numbers per head.
+У каждого вектора здесь только два числа — чтобы считать руками. В настоящей модели на голову обычно 64 числа.
 
-### Step 2 : Score every pair of words
+### Шаг 2: оценка каждой пары слов
 
-Now we compare every Query with every Key. We take the dot
-product. The dot product measures how well they match. A high
-score means the Query really wants what that Key offers.
+Теперь сравниваем каждый Query с каждым Key. Берём скалярное произведение. Оно меряет, насколько они совпали. Высокая оценка значит: этот Query очень хочет то, что предлагает этот Key.
 
-Let us compute how much *dogs* wants to attend to every word.
+Посчитаем, насколько *dogs* хочет смотреть на каждое слово.
 
 ```
-dogs looking at I:
+dogs смотрит на I:
   Q_dogs · K_I = (0.5 × 0.6) + (-0.4 × -0.3)
                = 0.30 + 0.12
                = 0.42
 
-dogs looking at love:
+dogs смотрит на love:
   Q_dogs · K_love = (0.5 × 0.1) + (-0.4 × 0.5)
                   = 0.05 + (-0.20)
                   = -0.15
 
-dogs looking at dogs (itself):
+dogs смотрит на dogs (на себя):
   Q_dogs · K_dogs = (0.5 × -0.4) + (-0.4 × 0.8)
                   = -0.20 + (-0.32)
                   = -0.52
 ```
 
-The scores tell us: *dogs* matches *I* best (score is 0.42 which
-is positive). *dogs* matches *love* somewhat (score is -0.15 which
-is close to zero). *dogs* does not match itself well (score is
--0.52 which is quite negative).
+Оценки говорят: *dogs* лучше всего совпадает с *I* (оценка 0.42, плюс). С *love* так себе (оценка −0.15, около нуля). С самим собой плохо (оценка −0.52, довольно минус).
 
-### Step 3 : Scale the scores
+### Шаг 3: масштабируем оценки
 
-We divide every score by the square root of the dimension size.
-Our vectors have two dimensions. The square root of two is about
-1.4. This scaling keeps the numbers from getting too big.
+Каждую оценку делим на корень из размерности. У векторов два измерения. Корень из двух примерно 1.4. Масштаб не даёт числам раздуться.
 
 ```
-Scaled scores: [0.42/1.4, -0.15/1.4, -0.52/1.4]
-             = [0.30, -0.11, -0.37]
+Оценки после масштаба: [0.42/1.4, -0.15/1.4, -0.52/1.4]
+                     = [0.30, -0.11, -0.37]
 ```
 
-Why do we scale. Without scaling the scores can get very large
-when we use bigger vectors like 64 dimensions. Large scores make
-the next step produce extreme results where one word gets all the
-attention and everything else gets zero. Scaling keeps things
-balanced.
+Зачем масштабировать. Без масштаба оценки становятся огромными, когда векторы больше — например 64 измерения. Большие оценки на следующем шаге дают крайность: одно слово забирает всё внимание, остальным ноль. Масштаб держит баланс.
 
-### Step 4 : Apply the causal mask
+### Шаг 4: надеваем causal mask
 
-During training each word can only see words that came before it.
-Words that come after are hidden. This is like reading a book.
-You do not know what is on the next page until you turn it.
+`causal mask` — маска «не подглядывай в будущее». На обучении каждое слово видит только слова до него. Слова после спрятаны. Как читать книгу. Что на следующей странице — не знаешь, пока не перевернёшь.
 
-In our example *I* can only see itself. *love* can see *I* and
-itself. *dogs* can see all three. Words that should be hidden get
-a score of negative infinity. After the next step negative
-infinity becomes zero. Those words are completely ignored.
+В нашем примере *I* видит только себя. *love* видит *I* и себя. *dogs* видит все три. Словам, которые надо спрятать, ставят оценку минус бесконечность. На следующем шаге минус бесконечность станет нулём. Эти слова полностью игнорируются.
 
 ```
-I can see:    [I, hidden, hidden]
-love can see: [I, love, hidden]
-dogs can see: [I, love, dogs]
+I видит:    [I, спрятано, спрятано]
+love видит: [I, love, спрятано]
+dogs видит: [I, love, dogs]
 ```
 
-### Step 5 : Turn scores into percentages (softmax)
+### Шаг 5: оценки в проценты (softmax)
 
-Softmax takes our scores and turns them into percentages that
-add up to 100 percent. This gives us attention weights.
+`softmax` — превращает числа в вероятности, сумма = 1. Из оценок получаются веса attention.
 
 ```
-For dogs looking at all words:
-Scores: [0.30, -0.11, -0.37]
+dogs смотрит на все слова:
+Оценки: [0.30, -0.11, -0.37]
 
-Step 1 : Take e to the power of each score:
+Шаг 1 : e в степени каждой оценки:
          e^0.30 = 1.35
          e^-0.11 = 0.90
          e^-0.37 = 0.69
 
-Step 2 : Sum them up:
+Шаг 2 : складываем:
          1.35 + 0.90 + 0.69 = 2.94
 
-Step 3 : Divide each by the sum:
-         1.35 / 2.94 = 0.46  (46 percent attention to I)
-         0.90 / 2.94 = 0.31  (31 percent to love)
-         0.69 / 2.94 = 0.23  (23 percent to itself)
+Шаг 3 : каждое делим на сумму:
+         1.35 / 2.94 = 0.46  (46 процентов внимания на I)
+         0.90 / 2.94 = 0.31  (31 процент на love)
+         0.69 / 2.94 = 0.23  (23 процента на себя)
 
-Final attention weights for dogs: [0.46, 0.31, 0.23]
+Итоговые веса attention для dogs: [0.46, 0.31, 0.23]
 ```
 
-When reading the word *dogs* the model pays 46 percent attention
-to *I* 31 percent to *love* and 23 percent to *dogs* itself.
+Читая слово *dogs*, модель кладёт 46 процентов внимания на *I*, 31 процент на *love* и 23 процента на само *dogs*.
 
-### Step 6 : Mix the values using the attention weights
+### Шаг 6: смешиваем Value весами attention
 
-Now we have weights. We use them to mix the Value vectors. Words
-we care about more get their Values multiplied by a bigger weight.
+Веса есть. Ими смешиваем векторы Value. Слова, которые важнее, получают Value, умноженное на больший вес.
 
 ```
-New representation of dogs = (0.46 × Value of I)
-                            + (0.31 × Value of love)
-                            + (0.23 × Value of dogs)
+Новое представление dogs = (0.46 × Value у I)
+                          + (0.31 × Value у love)
+                          + (0.23 × Value у dogs)
 
 = 0.46 × [0.4, 0.9] + 0.31 × [-0.3, 0.2] + 0.23 × [0.7, -0.1]
 
@@ -227,73 +169,60 @@ New representation of dogs = (0.46 × Value of I)
 = [0.252, 0.453]
 ```
 
-The new vector for *dogs* is [0.252, 0.453]. This is no longer
-just the meaning of *dogs*. It now contains information about *I*
-and *love* weighted by how much they matter. The word *dogs* now
-knows about the words around it. It has context.
+Новый вектор *dogs* — [0.252, 0.453]. Это уже не один только смысл *dogs*. В нём информация про *I* и *love*, взвешенная по тому, насколько они важны. Слово *dogs* теперь знает про слова вокруг. У него есть контекст.
 
-## The full attention matrix
+## Полная матрица attention
 
-Here is what all three words see after attention. Each row is a
-word. Each column is what that word attends to.
+Вот что видят все три слова после attention. Каждая строка — слово. Каждый столбец — на кого это слово смотрит.
 
 ```
            I       love    dogs
-I         1.00    0.00    0.00     ← I can only see itself
-love      0.45    0.55    0.00     ← love sees I and itself
-dogs      0.46    0.31    0.23     ← dogs sees all three
+I         1.00    0.00    0.00     ← I видит только себя
+love      0.45    0.55    0.00     ← love видит I и себя
+dogs      0.46    0.31    0.23     ← dogs видит все три
 ```
 
-The upper right corner is all zeros. That is the causal mask at
-work. No word can see the future. This is how the model learns to
-predict the next word without cheating.
+Правый верхний угол — сплошные нули. Это работает causal mask. Ни одно слово не видит будущее. Так модель учится угадывать следующее слово без шпаргалки.
 
-## Multi head attention
+## Multi-head attention
 
-Why stop at one attention calculation. Different aspects of
-language need different kinds of attention. One head might focus
-on grammar. Another head might focus on meaning. Another might
-focus on whether words refer to the same thing.
+Зачем останавливаться на одном расчёте attention. Разным сторонам языка нужно разное внимание. Одна голова может смотреть на грамматику. Другая — на смысл. Третья — на то, относятся ли слова к одному и тому же.
 
-In our real model we do attention twelve times in parallel. Each
-time with different learned matrices for Q K and V. Each head
-specializes in something different. Then we combine all twelve
-heads back together.
+В настоящей модели мы гоняем attention двенадцать раз параллельно. Каждый раз на разных выученных матрицах для Q, K и V. Каждая голова специализируется на своём. Потом двенадцать голов складываем обратно вместе.
 
 ```
-Input → Head 1: grammar focus     ↘
-        Head 2: meaning focus     →  Combine → Output
-        Head 3: pronoun resolution ↗
-        ...
-        Head 12: positional focus
+Вход → Голова 1: грамматика          ↘
+       Голова 2: смысл               →  Сводим → Выход
+       Голова 3: к чему относится it ↗
+       ...
+       Голова 12: позиции
 ```
 
-Each head works in a smaller space. If the model has 768
-dimensions and 12 heads each head works with 64 dimensions. This
-is like having twelve experts each looking at the same text
-through a different lens. Their insights get combined.
+Каждая голова работает в меньшем пространстве. Если у модели 768 измерений и 12 голов, каждая голова работает с 64 измерениями. Как двенадцать экспертов смотрят на один текст через разные стёкла. Их наблюдения складывают.
 
-## A tiny code example you can run
+`RoPE` — Rotary Position Embedding, поворотное позиционное кодирование. В настоящей модели его крутят на Q и K до скалярного произведения. `dropout` — на обучении случайно обнуляет часть сигналов.
+
+## Крошечный код, который можно запустить
 
 ```python
 import torch
 import torch.nn.functional as F
 import math
 
-# Three words with four dimensions each
+# ЧТО: три слова, у каждого четыре измерения
 words = torch.tensor([[
     [0.5,  0.2, -0.3,  0.8],   # I
     [0.1, -0.5,  0.7, -0.2],   # love
     [0.9,  0.3, -0.1, -0.5],   # dogs
 ]])
 
-# Create random Q K V matrices (normally these are learned)
+# ЧТО: случайные матрицы Q K V (в жизни они выучиваются)
 d_model = 4
 W_q = torch.randn(d_model, d_model)
 W_k = torch.randn(d_model, d_model)
 W_v = torch.randn(d_model, d_model)
 
-# Project to Q K V
+# ЧТО: проекция в Q K V
 Q = words @ W_q
 K = words @ W_k
 V = words @ W_v
@@ -302,62 +231,46 @@ print("Query vectors:")
 print(Q)
 print()
 
-# Compute attention scores
+# ЧТО: оценки attention
 head_dim = 4
 scores = (Q @ K.transpose(-2, -1)) / math.sqrt(head_dim)
 
-# Create causal mask
+# ЧТО: собираем causal mask. ЗАЧЕМ: будущее спрятать
 seq_len = 3
 mask = torch.tril(torch.ones(seq_len, seq_len))
 mask = mask.view(1, 1, seq_len, seq_len)
 scores = scores.masked_fill(mask == 0, float('-inf'))
 
-# Softmax to get weights
+# ЧТО: softmax даёт веса
 weights = F.softmax(scores, dim=-1)
 
-# Apply weights to values
+# ЧТО: веса на Value
 output = weights @ V
 
 print("Attention weights:")
 print(weights)
 print()
 
-print("Output (context aware representations):")
+print("Выход (представления с контекстом):")
 print(output)
 print()
 
-print("The first row shows Token 0 attending only to itself.")
-print("The last row shows Token 2 attending to all three tokens.")
+print("Первая строка: токен 0 смотрит только на себя.")
+print("Последняя строка: токен 2 смотрит на все три токена.")
 ```
 
-## The big picture
+## Большая картина
 
-Attention is like giving every word a flashlight. The word shines
-its light on other words. Brighter light means more attention. The
-model learns where to shine the light during training. After
-enough training it knows that pronouns should light up the noun
-they refer to. It knows that verbs should light up their subjects.
-It knows that adjectives should light up the nouns they describe.
+Attention — как дать каждому слову фонарик. Слово светит на другие слова. Ярче свет — больше внимания. Куда светить, модель учит на обучении. После достаточного обучения она знает: местоимение должно зажечь существительное, к которому относится. Глагол должен зажечь своё подлежащее. Прилагательное должно зажечь существительное, которое описывает.
 
-This is why attention is the secret sauce of modern AI. It lets
-words understand each other instead of existing in isolation. A
-sentence becomes a web of connections. Not just a list of words
-in order.
+Поэтому attention — секретный соус современного AI. Слова понимают друг друга, а не живут поодиночке. Предложение становится паутиной связей, а не списком слов по порядку.
 
-## What you need to remember
+`logits` — сырые оценки модели до softmax. После всех блоков Transformer скрытые состояния идут в выходную голову и становятся logits — из них потом выбирают следующее слово.
 
-Every word creates a Query a Key and a Value. The Query of one
-word compares itself to the Keys of all other words. The match
-scores become attention weights. The weights are used to mix the
-Values. The result is a new understanding of each word that knows
-about every other word that matters.
+## Что запомнить
 
-During training words cannot see the future. The causal mask
-blocks them. This forces the model to predict what comes next
-using only what came before. The same way you predict the ending
-of a sentence when someone pauses mid thought.
+Каждое слово собирает Query, Key и Value. Query одного слова сравнивает себя с Key всех остальных. Оценки совпадения становятся весами attention. Весами смешивают Value. На выходе новое понимание каждого слова: оно знает про каждое другое слово, которое имеет значение.
 
-Attention runs in parallel with multiple heads. Each head learns
-a different pattern. One head might connect pronouns to nouns.
-Another might connect verbs to subjects. The heads never talk to
-each other during computation. They combine only at the end.
+На обучении слова не видят будущее. Causal mask их блокирует. Модель вынуждена угадывать, что дальше, только по тому, что уже было. Как ты угадываешь конец фразы, когда человек замолчал на полуслове.
+
+Attention гоняется параллельно несколькими головами. Каждая голова учит свой паттерн. Одна может связывать местоимения с существительными. Другая — глаголы с подлежащими. Во время счёта головы друг с другом не разговаривают. Складываются только в конце.

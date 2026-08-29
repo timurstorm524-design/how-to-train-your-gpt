@@ -1,295 +1,277 @@
-# Encoder, Decoder and Encoder-Decoder: The Three Transformer Families
+# Encoder, decoder и encoder-decoder: три семьи Transformer
 
-## The short answer
+## Коротко
 
-There are three ways to build a transformer. Decoder-only models like
-GPT generate text one token at a time. They can only see what came
-before. Encoder-only models like BERT look at the entire input at once
-in both directions. They understand text but cannot generate it.
-Encoder-decoder models like T5 read the full input with an encoder and
-generate output with a decoder. They are built for tasks that transform
-one piece of text into another.
+Трансформер собирают тремя способами. Модели только на `decoder` вроде
+`GPT` пишут текст по одному токену. Видят только то, что уже было.
+Модели только на `encoder` вроде `BERT` смотрят на весь вход сразу в
+обе стороны. Текст понимают, писать не умеют. Модели encoder-decoder
+вроде `T5` читают весь вход через encoder и пишут выход через decoder.
+Их собирают под задачи, которые превращают один текст в другой.
 
-This guide builds a decoder-only model. The same architecture as GPT
-and LLaMA and Mistral. This file explains why and what the other
-options do.
+Этот гайд собирает модель только на decoder. Та же архитектура, что у
+GPT, LLaMA и Mistral. Здесь — зачем так, и что делают остальные.
 
-## Decoder-Only (GPT family)
+## Только decoder (семья GPT)
 
-### What it looks like
+### Как выглядит
 
 ```
-Input: "The cat sat on the"
-  → Token embedding
-    → Causal attention (can only look backward)
+Вход: "The cat sat on the"
+  → Эмбеддинг токена
+    → Causal attention (смотрит только назад)
       → Feed forward
-        → Repeat N times
-          → Output projection
-            → Predict next token: "mat"
+        → Повторить N раз
+          → Выходная проекция
+            → Угадать следующий токен: "mat"
 ```
 
-The key feature is the causal mask. Every token can only attend to
-tokens that came before it. Token 5 can see tokens 0 through 4. Token
-5 cannot see token 6 because token 6 has not been written yet.
+Главное — causal mask. Каждый токен смотрит только на токены до себя.
+Токен 5 видит токены 0–4. Токен 5 не видит токен 6: токен 6 ещё не
+написан.
 
-### How it's trained
+### Как учат
 
-Decoder-only models are trained on next token prediction. Show the
-model a sequence of tokens. Ask it to predict each next token. The
-model learns to guess what comes next. This is called autoregressive
-training.
-
-```
-Training example:
-  Input:  [The, cat, sat, on, the]
-  Target: [cat, sat, on, the, mat]
-
-  The model sees "The" and must predict "cat"
-  The model sees "The cat" and must predict "sat"
-  The model sees "The cat sat" and must predict "on"
-  ... and so on
-```
-
-Every prediction is made using only past tokens. The model never sees
-the future. The causal mask enforces this during training. During
-generation no mask is needed because future tokens simply do not exist
-yet.
-
-### What it's good at
-
-Text generation. Writing stories. Answering questions. Having
-conversations. Completing code. Any task where you produce new text
-one token at a time.
-
-Decoder-only models are the universal tool. With enough scale and the
-right training data they can do almost anything. GPT-3 showed this in
-2020. The model could translate and summarize and answer questions
-despite being trained only to predict the next word. It learned these
-skills implicitly because the training data contained examples of
-translation and summarization and question answering.
-
-### Why we chose it
-
-Decoder-only models are the simplest to build and train. One task.
-Predict the next token. One architecture. Causal attention whose output
-goes through a feed forward network. No separate encoder. No cross
-attention between encoder and decoder. One stack of identical blocks.
-
-They also scale the best. Every major breakthrough in capability from
-GPT-2 to GPT-3 to GPT-4 came from decoder-only models. The simplicity
-of the architecture means all resources go into making the model bigger
-and the data better. There is no complexity budget spent on additional
-components.
-
-### The limitation
-
-Decoder-only models cannot look at the full input bidirectionally.
-Token 5 cannot use information from token 10 because token 10 does not
-exist yet. This is fine for generation but suboptimal for understanding
-tasks where the entire input is available from the start.
-
-For tasks like classification or named entity recognition where you
-have the complete input a bidirectional model can capture context from
-both directions. A decoder-only model can only capture context from the
-left. In practice this matters less than you might think. With enough
-scale a decoder-only model learns to compensate for the missing right
-context by building rich representations that anticipate what comes
-next.
-
-## Encoder-Only (BERT family)
-
-### What it looks like
+Модели только на decoder учат предсказывать следующий токен. Показывают
+последовательность токенов. Просят угадать каждый следующий. Модель
+учится угадывать, что будет дальше. Это авторегрессивное обучение.
 
 ```
-Input: "The cat sat on the [MASK]"
-  → Token embedding
-    → Bidirectional attention (can look everywhere)
+Пример обучения:
+  Вход:  [The, cat, sat, on, the]
+  Цель:  [cat, sat, on, the, mat]
+
+  Модель видит "The" и должна угадать "cat"
+  Модель видит "The cat" и должна угадать "sat"
+  Модель видит "The cat sat" и должна угадать "on"
+  ... и так дальше
+```
+
+Каждое предсказание опирается только на прошлые токены. Будущего модель
+не видит. На обучении это держит causal mask. На генерации маска не
+нужна: будущих токенов просто ещё нет.
+
+### В чём сильна
+
+Генерация текста. Рассказы. Ответы на вопросы. Разговор. Дописывание
+кода. Любая задача, где новый текст пишут по одному токену.
+
+Модели только на decoder — универсальный инструмент. При достаточном
+масштабе и верных данных они тянут почти всё. GPT-3 это показал в 2020.
+Модель переводила, делала выжимку и отвечала на вопросы, хотя её учили
+только угадывать следующее слово. Эти навыки она выучила неявно: в
+данных были примеры перевода, выжимок и вопросов с ответами.
+
+### Почему мы взяли её
+
+Модели только на decoder проще всего собрать и учить. Одна задача.
+Угадать следующий токен. Одна архитектура. Causal attention, выход
+которого идёт в feed-forward сеть. Отдельного encoder нет. Cross
+attention между encoder и decoder нет. Одна стопка одинаковых блоков.
+
+Они же лучше всех масштабируются. Каждый крупный скачок качества от
+GPT-2 к GPT-3 и к GPT-4 пришёл от моделей только на decoder. Простая
+архитектура значит: все ресурсы идут в размер модели и качество данных.
+Бюджет сложности не тратится на лишние части.
+
+### Ограничение
+
+Модель только на decoder не смотрит на весь вход в обе стороны. Токен 5
+не может взять информацию из токена 10: токена 10 ещё нет. Для генерации
+это нормально. Для задач понимания, где весь вход уже есть с самого
+начала, это хуже.
+
+На классификации или распознавании именованных сущностей, когда полный
+вход уже дан, двунаправленная модель берёт контекст с обеих сторон.
+Модель только на decoder берёт контекст только слева. На практике это
+менее важно, чем кажется. При достаточном масштабе модель только на
+decoder учится компенсировать отсутствующий правый контекст: строит
+богатые представления, которые заранее ждут, что будет дальше.
+
+## Только encoder (семья BERT)
+
+### Как выглядит
+
+```
+Вход: "The cat sat on the [MASK]"
+  → Эмбеддинг токена
+    → Двунаправленный attention (смотрит всюду)
       → Feed forward
-        → Repeat N times
-          → Output projection
-            → Predict masked token: "mat"
+        → Повторить N раз
+          → Выходная проекция
+            → Угадать закрытый токен: "mat"
 ```
 
-The key feature is bidirectional attention. Every token can attend to
-every other token regardless of position. There is no causal mask.
-Token 5 can see token 0 and token 10 equally.
+Главное — двунаправленный attention. Каждый токен смотрит на каждый
+другой, позиция не важна. Causal mask нет. Токен 5 одинаково видит
+токен 0 и токен 10.
 
-### How it's trained
+### Как учат
 
-Encoder-only models are trained on masked language modeling. Hide some
-percentage of input tokens randomly. Ask the model to predict what was
-hidden.
-
-```
-Training example:
-  Original: "The cat sat on the mat"
-  Masked:   "The cat [MASK] on the [MASK]"
-  Target:   "sat" and "mat"
-
-  The model sees the whole sentence including words after the mask.
-  It uses context from both directions to predict the hidden words.
-```
-
-The model sees the entire input at once. It can use information from
-words before AND after the masked token. This is fundamentally
-different from decoder-only training where the model is blind to the
-future.
-
-### What it's good at
-
-Understanding tasks. Classification. Named entity recognition. Question
-answering where the answer is in the provided text. Sentiment analysis.
-Any task where the input is complete and the output is a label or a
-span of text rather than a generated sequence.
-
-BERT embeddings became the standard for representing text. For years
-the best approach for any NLP task was to take a pretrained BERT model
-and add a small task specific head on top. Fine-tune for a few epochs.
-The approach worked because BERT's bidirectional understanding captured
-rich representations of word meaning in context.
-
-### The limitation
-
-Encoder-only models cannot generate text autoregressively. They have
-no causal mask. They have no mechanism to produce one token at a time
-conditioned on previous outputs. You cannot use BERT to write a story
-or hold a conversation.
-
-Encoder-only models are also limited by their training objective. Masked
-language modeling teaches the model to fill in blanks. It does not teach
-the model to produce coherent sequences. You can generate text by
-iteratively masking and predicting but the output is typically worse
-than what a decoder-only model produces.
-
-## Encoder-Decoder (T5 family)
-
-### What it looks like
+Модели только на encoder учат masked language modeling — угадывать
+закрытые токены. Случайно прячут долю входных токенов. Просят угадать,
+что спрятали.
 
 ```
-Input: "Translate to French: The cat sat on the mat"
-  → Encoder (bidirectional attention)
-    → Hidden representation of the full input
+Пример обучения:
+  Исходное: "The cat sat on the mat"
+  Закрыто:  "The cat [MASK] on the [MASK]"
+  Цель:     "sat" и "mat"
+
+  Модель видит всё предложение, включая слова после маски.
+  Берёт контекст с обеих сторон, чтобы угадать спрятанные слова.
+```
+
+Модель видит весь вход сразу. Может взять информацию из слов и до, и
+после закрытого токена. Это принципиально другое обучение, чем у модели
+только на decoder, которая будущего не видит.
+
+### В чём сильна
+
+Задачи понимания. Классификация. Распознавание именованных сущностей.
+Ответы на вопросы, когда ответ уже есть в данном тексте. Анализ
+тональности. Любая задача, где вход полный, а выход — метка или кусок
+текста, а не сгенерированная последовательность.
+
+Эмбеддинги BERT стали стандартом представления текста. Годами лучший
+приём на любую NLP-задачу был: взять предобученный BERT и повесить
+сверху маленькую голову под задачу. Fine-tuning на несколько эпох.
+Работало, потому что двунаправленное понимание BERT ловило богатые
+представления смысла слова в контексте.
+
+### Ограничение
+
+Модель только на encoder не умеет писать текст авторегрессивно. Causal
+mask нет. Нет механизма писать по одному токену, опираясь на предыдущий
+выход. BERT не напишет рассказ и не подержит разговор.
+
+Модели только на encoder ещё ограничены целью обучения. Masked language
+modeling учит заполнять пропуски. Не учит писать связные
+последовательности. Можно генерировать, итеративно закрывая и угадывая,
+но выход обычно хуже, чем у модели только на decoder.
+
+## Encoder-decoder (семья T5)
+
+### Как выглядит
+
+```
+Вход: "Translate to French: The cat sat on the mat"
+  → Encoder (двунаправленный attention)
+    → Плотное представление всего входа
       → Decoder (causal attention + cross attention)
-        → Output: "Le chat s'est assis sur le tapis"
+        → Выход: "Le chat s'est assis sur le tapis"
 ```
 
-The encoder reads the entire input bidirectionally. It produces a dense
-representation of the input. The decoder generates the output
-autoregressively one token at a time. The decoder has both causal self
-attention like a GPT and cross attention that looks at the encoder's
-output.
+Encoder читает весь вход в обе стороны. Строит плотное представление
+входа. Decoder пишет выход авторегрессивно, по одному токену. У decoder
+есть и causal self attention, как у GPT, и cross attention, который
+смотрит на выход encoder.
 
-The cross attention is the key difference from decoder-only models. At
-every generation step the decoder can look back at the full encoded
-input. This gives the decoder direct access to the input representation
-without needing to encode it in the autoregressive state.
+Cross attention — главное отличие от моделей только на decoder. На
+каждом шаге генерации decoder может оглянуться на весь закодированный
+вход. У него прямой доступ к представлению входа, его не надо запихивать
+в авторегрессивное состояние.
 
-### How it's trained
+### Как учат
 
-Encoder-decoder models are trained on sequence to sequence tasks. Show
-the model an input sequence and a target output sequence. The encoder
-processes the input. The decoder generates the output one token at a
-time.
-
-```
-Training example:
-  Input:  "Summarize: The cat sat on the mat for three hours..."
-  Target: "A cat stayed on a mat for a long time."
-
-  The encoder reads the full input bidirectionally.
-  The decoder generates "A" then "cat" then "stayed" and so on.
-  At each step the decoder can cross attend to the encoder's output.
-```
-
-The training uses teacher forcing. The decoder is given the correct
-previous tokens during training. The model learns to produce the next
-token given the input and the correct history.
-
-### What it's good at
-
-Sequence to sequence tasks. Translation. Summarization. Any task where
-the input and output are both text but have different lengths or
-structures.
-
-Encoder-decoder models separate the concerns. The encoder focuses on
-understanding the input. The decoder focuses on generating the output.
-This division of labor can be more efficient than a decoder-only model
-which must do both in a single stack of layers.
-
-### The limitation
-
-Encoder-decoder models are more complex. Two separate stacks of layers.
-Cross attention between them. More parameters for the same quality on
-general language tasks. The architecture is specialized for sequence to
-sequence tasks and less flexible for open ended generation.
-
-The rise of decoder-only models has reduced the popularity of encoder
-decoder architectures. A large enough decoder-only model can implicitly
-perform the separation that an encoder-decoder model makes explicit.
-GPT-3 showed this for translation and summarization. The decoder-only
-model learned to understand the input and generate the output in a
-single stack of layers.
-
-## Why this guide teaches decoder-only
-
-Decoder-only models are the foundation of modern AI. ChatGPT is a
-decoder-only model. Claude is a decoder-only model. LLaMA and Mistral
-are decoder-only models. Understanding how they work means
-understanding the architecture behind the most capable AI systems ever
-built.
-
-The architecture is also the simplest. One stack of blocks. One
-attention pattern with causal masking. One training objective. Next
-token prediction. The simplicity makes it the best starting point for
-learning. Once you understand the decoder-only transformer you can
-understand any transformer variant.
-
-Encoder-only models are still widely used. BERT and its variants power
-search engines and classification systems and information retrieval.
-But they cannot generate text. Understanding them is useful for
-specialized applications but not essential for building generative AI.
-
-Encoder-decoder models are becoming less common. The gap between
-decoder-only and encoder-decoder performance has narrowed. For most
-practical purposes a large decoder-only model matches or exceeds an
-encoder-decoder model on the same task. The added complexity is harder
-to justify.
-
-## When to use each
+Модели encoder-decoder учат на задачах sequence to sequence — из одной
+последовательности в другую. Показывают входную последовательность и
+целевой выход. Encoder обрабатывает вход. Decoder пишет выход по одному
+токену.
 
 ```
-Do you need to generate new text token by token?
-  → Decoder-only (GPT, LLaMA, Mistral)
+Пример обучения:
+  Вход:  "Summarize: The cat sat on the mat for three hours..."
+  Цель:  "A cat stayed on a mat for a long time."
 
-Do you need to understand text and produce a label or classification?
-  → Encoder-only (BERT, RoBERTa, DeBERTa)
+  Encoder читает весь вход в обе стороны.
+  Decoder пишет "A", потом "cat", потом "stayed" и так дальше.
+  На каждом шаге decoder может смотреть на выход encoder через
+  cross attention.
+```
 
-Do you need to transform text from one form to another and want the
-best possible quality for a specific task?
+На обучении стоит teacher forcing. Decoder на обучении получает
+правильные предыдущие токены. Модель учится писать следующий токен,
+имея вход и верную историю.
+
+### В чём сильна
+
+Задачи sequence to sequence. Перевод. Суммаризация. Любая задача, где
+и вход, и выход — текст, но длины и структуры разные.
+
+Модели encoder-decoder разделяют работу. Encoder занимается пониманием
+входа. Decoder — генерацией выхода. Такое разделение труда может быть
+эффективнее модели только на decoder, которой надо делать оба дела в
+одной стопке слоёв.
+
+### Ограничение
+
+Модели encoder-decoder сложнее. Две отдельные стопки слоёв. Cross
+attention между ними. Больше параметров на то же качество общих языковых
+задач. Архитектура заточена под sequence to sequence и менее гибка для
+открытой генерации.
+
+Рост моделей только на decoder снизил популярность encoder-decoder.
+Достаточно большая модель только на decoder неявно делает то разделение,
+которое encoder-decoder делает явно. GPT-3 это показал на переводе и
+суммаризации. Модель только на decoder научилась понимать вход и писать
+выход в одной стопке слоёв.
+
+## Почему этот гайд учит только decoder
+
+Модели только на decoder — фундамент современного ИИ. ChatGPT — модель
+только на decoder. Claude — модель только на decoder. LLaMA и Mistral —
+модели только на decoder. Понял, как они устроены — понял архитектуру
+самых сильных систем, которые собрали.
+
+Архитектура ещё и самая простая. Одна стопка блоков. Один рисунок
+attention с causal masking. Одна цель обучения. Угадать следующий токен.
+Простота делает её лучшей точкой входа. Понял Transformer только на
+decoder — поймёшь любой вариант Transformer.
+
+Модели только на encoder всё ещё широко стоят. BERT и его варианты
+кормят поисковики, классификаторы и поиск по документам. Но текст они
+не пишут. Понимать их полезно для узких задач, для сборки генеративного
+ИИ не обязательно.
+
+Модели encoder-decoder встречаются всё реже. Разрыв между только
+decoder и encoder-decoder сузился. Для большинства практических целей
+крупная модель только на decoder не хуже, а часто лучше encoder-decoder
+на той же задаче. Лишняя сложность хуже окупается.
+
+## Когда что брать
+
+```
+Надо писать новый текст токен за токеном?
+  → Только decoder (GPT, LLaMA, Mistral)
+
+Надо понять текст и выдать метку или класс?
+  → Только encoder (BERT, RoBERTa, DeBERTa)
+
+Надо превратить текст из одной формы в другую и хочешь
+максимум качества на конкретной задаче?
   → Encoder-decoder (T5, BART)
 
-Do you want one architecture that can do everything reasonably well
-and is simple to understand and build?
-  → Decoder-only
+Хочешь одну архитектуру, которая тянет всё вменяемо
+и её просто понять и собрать?
+  → Только decoder
 ```
 
-## What you need to remember
+## Что запомнить
 
-Decoder-only models generate text one token at a time using only past
-context. They are trained on next token prediction. This is the GPT
-family and what this entire guide teaches.
+Модели только на decoder пишут текст по одному токену, опираясь только
+на прошлый контекст. Их учат угадывать следующий токен. Это семья GPT
+и то, чему учит весь этот гайд.
 
-Encoder-only models understand text bidirectionally using the full
-context. They are trained on masked language modeling. This is the
-BERT family. They cannot generate text.
+Модели только на encoder понимают текст в обе стороны по полному
+контексту. Их учат masked language modeling. Это семья BERT. Текст они
+не пишут.
 
-Encoder-decoder models combine both. An encoder reads the input
-bidirectionally. A decoder generates the output autoregressively with
-cross attention to the encoder. This is the T5 family. They are built
-for sequence to sequence tasks.
+Модели encoder-decoder совмещают оба. Encoder читает вход в обе стороны.
+Decoder пишет выход авторегрессивно с cross attention на encoder. Это
+семья T5. Их собирают под задачи sequence to sequence.
 
-All three use the same building blocks. Attention. Feed forward
-networks. Residual connections. Normalization. The only differences are
-the attention mask pattern and the training objective. Master the
-decoder-only architecture and you have mastered the foundation of all
-modern language models.
+У всех трёх одни и те же кирпичи. Attention. Feed-forward сети.
+Residual-связи. Нормализация. Разница только в рисунке маски attention
+и в цели обучения. Освоил архитектуру только на decoder — освоил
+фундамент всех современных языковых моделей.
