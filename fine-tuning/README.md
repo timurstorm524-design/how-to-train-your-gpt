@@ -1,31 +1,23 @@
-# Fine-Tuning: Making the Model Useful
+# Fine-tuning: чтобы модель стала полезной
 
-This folder covers everything about adapting a pretrained language model
-for a specific task. Pretraining teaches the model language. Fine-tuning
-teaches it to be helpful.
+Эта папка — про то, как взять уже обученную языковую модель и подстроить её под задачу. Pretraining учит язык. Fine-tuning — дообучение — учит быть полезной.
 
-## What's inside
+## Что внутри
 
-| File | Topic |
+| Файл | Тема |
 |---|---|
-| [01_what_is_finetuning.md](01_what_is_finetuning.md) | The concept. Why we fine-tune. Types: full, LoRA, QLoRA. |
-| [02_lora_explained.md](02_lora_explained.md) | LoRA deep dive. Low-rank decomposition. The math in simple terms. |
-| [03_qlora_explained.md](03_qlora_explained.md) | QLoRA. Quantization plus LoRA. Run on a laptop. |
-| [04_data_preparation.md](04_data_preparation.md) | How to format data for instruction tuning. Chat templates. |
-| [05_full_finetune.md](05_full_finetune.md) | Full fine-tuning. When and why not. |
-| [06_dpo_explained.md](06_dpo_explained.md) | DPO. Preference optimization without RL. |
-| [07_prompt_vs_finetune.md](07_prompt_vs_finetune.md) | When to prompt engineer vs when to fine-tune. |
+| [01_what_is_finetuning.md](01_what_is_finetuning.md) | Зачем дообучать. Виды: full, LoRA, QLoRA. |
+| [02_lora_explained.md](02_lora_explained.md) | LoRA целиком. Низкоранговое разложение. Математика простыми словами. |
+| [03_qlora_explained.md](03_qlora_explained.md) | QLoRA. Квантизация плюс LoRA. Чтобы влезло в ноутбук. |
+| [04_data_preparation.md](04_data_preparation.md) | Как готовить данные для instruction tuning. Шаблоны чата. |
+| [05_full_finetune.md](05_full_finetune.md) | Полное дообучение. Когда стоит, когда нет. |
+| [06_dpo_explained.md](06_dpo_explained.md) | DPO. Учим предпочтения без RL. |
+| [07_prompt_vs_finetune.md](07_prompt_vs_finetune.md) | Когда хватит промпта, а когда надо дообучать. |
 
-## Notebook
+## Ноутбук
 
-[`notebooks/lora_finetune.ipynb`](notebooks/lora_finetune.ipynb). A
-runnable notebook that fine-tunes a small model with LoRA on a toy
-instruction dataset. Runs on a single consumer GPU.
+[`notebooks/lora_finetune.ipynb`](notebooks/lora_finetune.ipynb). Рабочий ноутбук: маленькую модель дообучаем LoRA на игрушечном наборе инструкций. Хватает одной бытовой видеокарты.
 
-## Reading order
+## Порядок чтения
 
-Start with 01 for the big picture. Then 02 to understand LoRA which is
-what almost everyone uses. 03 adds quantization for even smaller GPUs.
-04 shows you how to prepare your data. 05 covers the full approach.
-06 explains DPO the simpler alternative to RLHF. 07 helps you decide
-between prompting and fine-tuning for your own use case.
+Начни с 01 — общая картина. Потом 02: LoRA, этим пользуются почти все. 03 добавляет квантизацию для ещё более слабых GPU. 04 — как готовить данные. 05 — полный проход по весам. 06 — DPO, более простой родственник RLHF. 07 — помочь решить, промпт это или fine-tuning.

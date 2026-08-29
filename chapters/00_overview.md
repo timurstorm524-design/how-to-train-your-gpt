@@ -1,105 +1,107 @@
-# Chapter 0 — What Even Is a GPT?
+# Глава 0 — Так что такое GPT?
 
-> *"If you can explain it to a 5-year-old, you truly understand it."*
+> *«Если объяснил пятилетке — сам понял.»*
 
 ---
 
-## The 5-Year-Old Analogy
+## Аналогия для пятилетки
 
-Imagine you have a friend who has read **every book in the library**. You start a sentence:
+Представь друга, который прочитал **все книги в библиотеке**. Ты начинаешь фразу:
 
-> *"The cat sat on the..."*
+> *«The cat sat on the...»*
 
-Your friend, having read so many books, **guesses** the next word: **"mat"**.
+Друг, начитавшись, **угадывает** следующее слово: **«mat»**.
 
-That's all a GPT is: **a machine that reads tons of text and learns to guess the next word.**
+Вот и весь GPT: **машина, которая наелась текста и учится угадывать следующее слово.**
 
-| Concept | Analogy |
+| Понятие | Аналогия |
 |---|---|
-| **GPT** | A very smart "next-word guesser" |
-| **Training** | Reading millions of books to learn patterns |
-| **Text Generation** | Playing "finish my sentence" forever |
-| **Parameters** | The "memory" of all patterns it learned |
-| **Attention** | Knowing which words matter most |
+| **GPT** | Умный угадыватель следующего слова |
+| **Training** — обучение | Читает миллионы книг, чтобы выучить закономерности |
+| **Text generation** — генерация | Игра в «закончи фразу», только без конца |
+| **Parameters** — параметры | Память обо всех выученных закономерностях |
+| **Attention** — внимание | Понимание, какие слова сейчас важны |
 
 ```mermaid
 flowchart LR
-    A["Input Text: 'The cat sat on'"] --> B["GPT Model (The Smart Guesser)"]
-    B --> C["Next Word: 'the'"]
-    C --> D["Feed back: 'The cat sat on the'"]
+    A["Вход: 'The cat sat on'"] --> B["Модель GPT (умный угадыватель)"]
+    B --> C["Следующее слово: 'the'"]
+    C --> D["Обратно в модель: 'The cat sat on the'"]
     D --> B
-    D --> E["Next Word: 'mat'"]
+    D --> E["Следующее слово: 'mat'"]
     style A fill:#1565c0,stroke:#0d47a1,color:#ffffff
     style B fill:#ef6c00,stroke:#bf360c,color:#ffffff
     style C fill:#2e7d32,stroke:#1b5e20,color:#ffffff
     style E fill:#2e7d32,stroke:#1b5e20,color:#ffffff
 ```
 
-## The Big Picture: Pipeline Overview
+## Картина целиком: конвейер
 
 ```mermaid
 flowchart TD
-    A["Raw Text: 'Hello world'"] --> B["Tokenizer: Splits into pieces"]
-    B --> C["Token IDs: [15496, 995, ...]"]
-    C --> D["Embedding: Each ID -> vector"]
-    D --> E["Position Info: RoPE"]
-    E --> F["Transformer Blocks x N"]
-    F --> G["Output Head: Predict next token"]
-    G --> H["Sample next word"]
+    A["Сырой текст: 'Hello world'"] --> B["Tokenizer: режет на куски"]
+    B --> C["ID токенов: [15496, 995, ...]"]
+    C --> D["Embedding: каждый ID → вектор"]
+    D --> E["Позиция: RoPE"]
+    E --> F["Блоки Transformer × N"]
+    F --> G["Голова: предсказать следующий токен"]
+    G --> H["Выбрать следующее слово"]
 ```
 
-## Which Models Is This Based On?
+## На каких моделях это стоит
 
-**Short answer: This is a modern decoder-only Transformer (LLaMA-style), incorporating the best publicly-documented techniques from 2023-2025.**
+**Коротко: это современный decoder-only Transformer в стиле LLaMA. Внутри — лучшие публично описанные приёмы 2023–2025.**
 
-## What You Will Build
+Decoder-only значит: модель смотрит только на уже написанное и продолжает вправо. Encoder ей не нужен.
 
-By the end of this guide, you will have built from scratch:
+## Что ты соберёшь
 
-| Component | What It Does | Chapter |
+К концу гайда у тебя с нуля будут:
+
+| Кусок | Что делает | Глава |
 |---|---|---|
-| **Tokenizer** | Converts text ↔ numbers (BPE, same algorithm as GPT-4) | [2](02_tokenization.md) |
-| **Embeddings** | Gives each token a 768-dimensional "meaning vector" | [3](03_embeddings.md) |
-| **RoPE** | Teaches the model about word order using rotation | [4](04_positional_encoding.md) |
-| **Attention** | Lets words "look at" and "talk to" each other | [5](05_attention.md) |
-| **Transformer Block** | Complete thinking unit: attention + feed-forward + residuals | [6](06_transformer_block.md) |
-| **GPT Model** | Full 151M parameter language model (with SwiGLU) | [7](07_gpt_model.md) |
-| **Training Pipeline** | Data loading, AdamW, cosine schedule, mixed precision | [8](08_training.md) |
-| **Inference Engine** | Text generation with temperature, top-k, top-p, KV cache | [9](09_inference.md) |
-| **Complete Script** | One file that trains and generates — runnable start to finish | [10](10_full_script.md) |
+| **Tokenizer** — токенизатор | Текст ↔ числа (BPE, тот же класс алгоритма, что у GPT-4) | [2](02_tokenization.md) |
+| **Embeddings** — эмбеддинги | У каждого токена вектор смысла на 768 чисел | [3](03_embeddings.md) |
+| **RoPE** — поворотные позиционные эмбеддинги | Учит модель порядку слов через поворот векторов | [4](04_positional_encoding.md) |
+| **Attention** | Слова «смотрят» друг на друга и обмениваются смыслом | [5](05_attention.md) |
+| **Блок Transformer** | Целая мыслительная ячейка: attention + feed-forward + residual | [6](06_transformer_block.md) |
+| **Модель GPT** | Языковая модель на 151M параметров (со SwiGLU) | [7](07_gpt_model.md) |
+| **Цикл обучения** | Данные, AdamW, косинусное расписание, mixed precision | [8](08_training.md) |
+| **Inference** — генерация | Текст с temperature, top-k, top-p, KV cache | [9](09_inference.md) |
+| **Целый скрипт** | Один файл: обучил и сгенерировал | [10](10_full_script.md) |
 
-**Who is this for?** Anyone who knows basic Python. No ML/AI experience needed. Every concept is explained with analogies first, then math, then annotated code.
+**Для кого:** кто знает базовый Python. Опыта в ML не нужно. Сначала аналогия, потом формула, потом код с комментариями.
 
-**What you'll need:** A computer with Python 3.10+. A GPU is nice but not required — we provide a tiny config that runs on CPU.
+**Что нужно:** компьютер с Python 3.10+. GPU приятен, но не обязателен — есть крошечный конфиг под CPU.
 
-## Which Models Is This Based On? (Technical)
+## На каких моделях это стоит (технически)
 
-| Technique | Source Model | Publicly Confirmed? |
+| Приём | Откуда | Публично подтверждено? |
 |---|---|---|
-| Decoder-only Transformer | GPT-2 (2019), GPT-3 (2020) | Yes |
-| Pre-Norm residual | GPT-3 (2020) | Yes |
-| BPE tokenizer | GPT-2/3/4 | Yes |
-| AdamW optimizer | GPT-3 (2020) | Yes |
-| Cosine LR + warmup | GPT-3 (2020) | Yes |
-| Weight tying | GPT-2/3 | Yes |
-| **RoPE** (position encoding) | **LLaMA, Mistral, Qwen** | Yes — NOT GPT-3/4 |
-| **RMSNorm** (normalization) | **LLaMA, Mistral, Gemma** | Yes — NOT GPT-3/4 |
-| **SwiGLU** (activation) | **PaLM, LLaMA, Gemini** | Yes — NOT GPT-3 |
-| Mixed precision (bfloat16) | All modern models | Yes |
+| Decoder-only Transformer | GPT-2 (2019), GPT-3 (2020) | Да |
+| Pre-norm residual | GPT-3 (2020) | Да |
+| BPE tokenizer | GPT-2/3/4 | Да |
+| Оптимизатор AdamW | GPT-3 (2020) | Да |
+| Cosine LR + warmup | GPT-3 (2020) | Да |
+| Weight tying | GPT-2/3 | Да |
+| **RoPE** (позиции) | **LLaMA, Mistral, Qwen** | Да — это не GPT-3/4 |
+| **RMSNorm** (нормализация) | **LLaMA, Mistral, Gemma** | Да — это не GPT-3/4 |
+| **SwiGLU** (активация) | **PaLM, LLaMA, Gemini** | Да — это не GPT-3 |
+| Mixed precision (bfloat16) | Все современные модели | Да |
 
-**What about GPT-4 and Claude?** Their architectures are **proprietary and undisclosed**. We know GPT-4 is a Transformer, but not which positional encoding, normalization, or activation it uses. Claude's architecture is entirely secret.
+**А GPT-4 и Claude?** Их схемы **закрытые**. Про GPT-4 известно, что это Transformer, но не известно, какие у него позиции, нормализация и активация. У Claude архитектура вообще секрет.
 
-**What this guide teaches:** The most advanced **publicly documented** architecture — essentially what **LLaMA 3, Mistral, Qwen 2.5, and Gemma** use. This is the architecture behind the best open-source models and represents the state of the art that we actually have confirmed documentation for.
+**Чему учит этот гайд:** самая продвинутая **публично описанная** архитектура — по сути то, что у **LLaMA 3, Mistral, Qwen 2.5 и Gemma**. Это то, на чём стоят лучшие открытые модели, и это потолок того, что можно честно подтвердить документами.
 
-**What makes a model "world-class"?**
+**Из чего складывается «мировая» модель?**
 
-1. **Scale** — billions of parameters trained on trillions of tokens
-2. **Architecture** — the modern Transformer (our focus)
-3. **Data Quality** — clean, diverse, well-filtered text
-4. **Training Tricks** — mixed precision, gradient clipping, LR schedules
+1. **Масштаб** — миллиарды параметров, триллионы токенов
+2. **Архитектура** — современный Transformer (на этом мы и сидим)
+3. **Данные** — чистый, разный, хорошо отфильтрованный текст
+4. **Трюки обучения** — mixed precision, обрезка градиента, расписание learning rate
 
-> We'll build a tiny version using the **same publicly-documented techniques** as the best open-source models.
+> Мы соберём крошечную версию на **тех же публично описанных приёмах**, что и лучшие открытые модели.
 
 ---
 
-**Next:** [Chapter 1 — Setup & Tooling](01_setup.md)
+**Дальше:** [Глава 1 — Сетап и инструменты](01_setup.md)

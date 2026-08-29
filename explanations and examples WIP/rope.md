@@ -1,71 +1,47 @@
-# RoPE — Rotary Position Embeddings
+# RoPE — поворотные позиционные эмбеддинги
 
-## What is it
+## Что это
 
-RoPE is a way to tell a language model *where* each word sits in
-a sentence. Without it the model sees all words at once and has
-no idea which word came first. RoPE stamps every word with its
-position by giving it a tiny rotation. Words at the start get a
-small spin. Words later in the sentence get a bigger spin. The
-model can look at how much two words are rotated and figure out
-their distance.
+`RoPE` — Rotary Position Embeddings, поворотные позиционные эмбеддинги. Имя по кускам: **rotary** — поворотные, **position** — позиция слова в предложении, **embeddings** — эмбеддинги, векторы. Это способ сказать модели, *где* стоит каждое слово.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. Без RoPE модель видит все токены сразу и не знает, какой был первым. RoPE ставит метку позиции: чуть крутит вектор каждого токена. В начале предложения — маленький поворот. Дальше по тексту — поворот больше. Модель смотрит, насколько два токена крутануты по-разному, и понимает расстояние между ними.
 
-RoPE lives inside the attention layer. Specifically it is applied
-to the query and key vectors right before the dot product that
-decides how much two words should pay attention to each other.
+`embedding` — эмбеддинг, вектор смысла токена. `attention` — внимание: модель решает, на какие слова смотреть.
+
+## Где живёт
+
+RoPE живёт внутри слоя attention. Его крутят на векторы `Query` и `Key` (Q и K — запрос и ключ; вместе с `Value` это Q/K/V) прямо перед скалярным произведением. Именно это произведение решает, насколько два слова должны смотреть друг на друга.
 
 ```
-Input tokens
-  → Embedding (word meanings)
-    → Attention (where RoPE happens)
-      → Transformer Block output
+Входные токены
+  → Embedding (смысл слов)
+    → Attention (здесь крутится RoPE)
+      → Выход блока Transformer
 ```
 
-## Why use it
+## Зачем
 
-Before RoPE people used other tricks to mark word positions. Some
-added position numbers to the word vectors. Others let the model
-learn position from scratch. Both worked but had limits. Learned
-positions could not handle sentences longer than training. Added
-position numbers did not capture the relative distance between
-words well.
+До RoPE позиции помечали иначе. Кто-то прибавлял к вектору слова номер позиции. Кто-то давал модели выучить позиции с нуля. Оба способа работали, но с дырами. Выученные позиции не умеют предложения длиннее, чем на обучении. Прибавленные номера плохо ловят *относительное* расстояние между словами.
 
-RoPE fixes both problems. It captures relative distance perfectly.
-Word five and word seven are always two steps apart no matter if
-they appear at the start or the middle of a long paragraph. And
-RoPE can handle any sentence length even if the model was trained
-on shorter ones. This is why LLaMA Mistral and Qwen all use RoPE.
+RoPE закрывает обе дыры. Относительное расстояние ловит ровно. Слово пять и слово семь всегда на два шага друг от друга — хоть в начале абзаца, хоть в середине длинного текста. И RoPE переживёт любую длину предложения, даже если модель учили на коротких. Поэтому LLaMA, Mistral и Qwen все крутят RoPE.
 
-## When was it invented
+## Когда придумали
 
-RoPE was published in 2021 by a team of researchers in a paper
-called RoFormer. It took a few years to catch on but by 2023
-every major open source language model had switched to RoPE.
+RoPE вышел в 2021 году в статье RoFormer. Пара лет — и к 2023 почти каждая большая открытая языковая модель переехала на RoPE.
 
-## How it works in simple terms
+## Как это работает простыми словами
 
-Imagine a clock with only one hand. At position zero the hand
-points straight up. At position one the hand rotates a little.
-At position two it rotates a little more. Each position gets a
-unique angle. The model stores these angles as cosine and sine
-values so it never has to compute them during training.
+Представь часы с одной стрелкой. На позиции ноль стрелка смотрит вверх. На позиции один — чуть повернулась. На позиции два — ещё чуть. У каждой позиции свой угол. Модель заранее кладёт эти углы как cosine и sine, чтобы не считать их заново на каждом шаге обучения.
 
-Now every word has a secret pair of numbers. RoPE takes that pair
-and rotates it by the angle for that position. After rotation two
-words that are close together will have similar rotations. Two
-words far apart will have very different rotations. When attention
-looks at the dot product between a query and a key the result
-depends on how far apart they are. Not on their absolute position.
+У каждого слова есть тайная пара чисел. RoPE берёт эту пару и крутит её на угол этой позиции. После поворота у близких слов углы похожи. У далёких — совсем разные. Когда attention считает скалярное произведение query и key, ответ зависит от того, *как далеко* они друг от друга. Не от абсолютного номера в тексте.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
 import math
 
-# Set up RoPE for a tiny model with 4 dimensions
+# ЧТО: крошечная модель, 4 измерения. ЗАЧЕМ: увидеть поворот глазами
 d_model = 4
 max_seq_len = 16
 theta = 10000.0
@@ -76,36 +52,32 @@ positions = torch.arange(max_seq_len).float()
 freqs = torch.outer(positions, inv_freq)
 emb = freqs.repeat_interleave(2, dim=-1)
 
+# ЧТО: кэш cos/sin. ЗАЧЕМ: не крутить тригонометрию на каждом шаге
 cos_cached = emb.cos()
 sin_cached = emb.sin()
 
-# Pretend we have a query vector for a word at position 0
+# ЧТО: притворный query слова на позиции 0
 q = torch.tensor([0.8, 0.3, -0.5, 0.2])
 
 seq_len = 4
 cos = cos_cached[:seq_len]
 sin = sin_cached[:seq_len]
 
-# Apply rotation for position 0
+# ЧТО: поворот на позиции 0. ЗАЧЕМ: сравнить с тем же словом дальше
 rotated = q * cos[0] + torch.tensor([-0.3, 0.8, -0.2, -0.5]) * sin[0]
 print(f"Position 0: {rotated.tolist()}")
 
-# Apply rotation for position 2
+# ЧТО: тот же вектор, позиция 2. ЗАЧЕМ: угол другой — вектор другой
 rotated = q * cos[2] + torch.tensor([-0.3, 0.8, -0.2, -0.5]) * sin[2]
 print(f"Position 2: {rotated.tolist()}")
 
 print()
-print("Same word at different positions gets different rotations.")
-print("The model uses this difference to understand word order.")
+print("Одно слово на разных позициях крутится по-разному.")
+print("По этой разнице модель понимает порядок слов.")
 ```
 
-## What you need to remember
+## Что запомнить
 
-RoPE rotates vectors. The rotation angle depends on position. The
-dot product between two rotated vectors depends only on how far
-apart they are. This is what attention should care about. Not
-where the words are. But how far they are from each other.
+RoPE крутит векторы. Угол зависит от позиции. Скалярное произведение двух кручёных векторов зависит только от расстояния между ними. Именно это attention должно ловить. Не *где* слова стоят. А *как далеко* они друг от друга.
 
-RoPE is free. No learned parameters. No extra memory. No speed
-penalty. It works for sequences of any length. Every modern
-language model uses it.
+RoPE бесплатный. Нет выученных параметров. Нет лишней памяти. Нет штрафа по скорости. Работает на любой длине. Каждая современная языковая модель его крутит.

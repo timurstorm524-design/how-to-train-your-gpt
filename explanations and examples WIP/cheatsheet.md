@@ -1,10 +1,10 @@
-# Cheatsheet: Everything You Need in One Place
+# Шпаргалка: всё в одном месте
 
-## Model sizes
+## Размеры моделей
 
-| Model | Layers | d_model | Heads | Head Dim | Params |
+| Модель | Слои | d_model | Головы | Head Dim | Параметры |
 |---|---|---|---|---|---|
-| Tiny (our default) | 4 | 256 | 4 | 64 | 17.1M |
+| Tiny (наш дефолт) | 4 | 256 | 4 | 64 | 17.1M |
 | GPT-2 Small | 12 | 768 | 12 | 64 | 124M |
 | GPT-2 Medium | 24 | 1024 | 16 | 64 | 350M |
 | GPT-2 Large | 36 | 1280 | 20 | 64 | 774M |
@@ -15,60 +15,60 @@
 | LLaMA 13B | 40 | 5120 | 40 | 128 | 13B |
 | LLaMA 70B | 80 | 8192 | 64 | 128 | 70B |
 
-## Parameter count formula
+## Формула числа параметров
 
-For our model with SwiGLU and weight tying:
+Для нашей модели со SwiGLU и weight tying:
 
 ```
-Embedding:        vocab_size × d_model
-Per block QKV:    3 × d_model × d_model
-Per block Output: d_model × d_model
-Per block SwiGLU: 3 × d_model × (4 × d_model)
-Per block Norms:  2 × d_model
-LM Head:          0 (weight tied with embedding)
+Эмбеддинг:        vocab_size × d_model
+На блок QKV:      3 × d_model × d_model
+На блок Output:   d_model × d_model
+На блок SwiGLU:   3 × d_model × (4 × d_model)
+На блок Norms:    2 × d_model
+LM Head:          0 (веса общие с эмбеддингом)
 ```
 
-For GPT-2 Small equivalent (768 dims, 12 layers, 50257 vocab):
+Эквивалент GPT-2 Small (768 измерений, 12 слоёв, словарь 50257):
 ```
-152M total = 38.6M (embedding) + 113.3M (12 blocks) + 768 (norm)
+152M всего = 38.6M (эмбеддинг) + 113.3M (12 блоков) + 768 (norm)
 ```
 
-## Training hyperparameters
+## Гиперпараметры обучения
 
-| Parameter | Our Default | Range | Notes |
+| Параметр | У нас | Диапазон | Заметки |
 |---|---|---|---|
-| Learning rate | 3e-4 | 1e-5 to 5e-4 | Lower for fine-tuning (1e-5 to 5e-5) |
-| Weight decay | 0.1 | 0.01 to 0.3 | Only on 2D+ params. Not norms/biases |
-| Betas | (0.9, 0.95) | : | LLaMA defaults. Don't change |
-| Epsilon | 1e-8 | : | Never needs tuning |
-| Warmup steps | 2000 | 500 to 5000 | ~5% of total steps |
-| Max steps | 100K | Depends on data | More data = more steps |
-| Batch size | 8 (× 4 accum) | As large as fits | Effective batch = 32 |
-| Grad clip | 1.0 | 0.5 to 2.0 | 1.0 is standard |
-| Dropout | 0.1 | 0.0 to 0.3 | Higher = more regularization |
+| Learning rate | 3e-4 | 1e-5–5e-4 | На fine-tuning ниже (1e-5–5e-5) |
+| Weight decay | 0.1 | 0.01–0.3 | Только на параметрах 2D+. Не на norm/bias |
+| Betas | (0.9, 0.95) | : | Дефолты LLaMA. Не трогай |
+| Epsilon | 1e-8 | : | Крутить не надо |
+| Шаги warmup | 2000 | 500–5000 | ~5% всех шагов |
+| Max steps | 100K | Зависит от данных | Больше данных — больше шагов |
+| Batch size | 8 (× 4 accum) | Сколько влезет | Эффективный batch = 32 |
+| Grad clip | 1.0 | 0.5–2.0 | 1.0 — стандарт |
+| Dropout | 0.1 | 0.0–0.3 | Выше — сильнее регуляризация |
 
-## Sampling parameters
+## Параметры sampling
 
-| Parameter | Default | Use Case |
+| Параметр | Дефолт | Когда |
 |---|---|---|
-| temperature | 0.8 | General. Lower = focused (0.3-0.5), higher = creative (1.2-1.5) |
-| top_k | 50 | Eliminate nonsense tokens. 0 = disabled |
-| top_p | 0.9 | Adaptive cutoff. 1.0 = disabled |
-| max_new_tokens | 100 | Depends on task. Longer for stories, shorter for answers |
+| temperature | 0.8 | Общий случай. Ниже — собраннее (0.3–0.5), выше — живее (1.2–1.5) |
+| top_k | 50 | Режет бессмысленные токены. 0 = выкл |
+| top_p | 0.9 | Адаптивный порог. 1.0 = выкл |
+| max_new_tokens | 100 | Зависит от задачи. Длиннее для рассказов, короче для ответов |
 
-## Key formulas
+## Главные формулы
 
 ### Embedding
 ```
 output = self.embed(token_ids)
-No scaling with RoPE (LLaMA convention)
+С RoPE без масштабирования (соглашение LLaMA)
 ```
 
-### RoPE rotation angles
+### Углы поворота RoPE
 ```
 θ_i = p / (10000^(2i / d_head))
-cos_cached = cos(θ_i)  for all p and i
-sin_cached = sin(θ_i)  for all p and i
+cos_cached = cos(θ_i)  для всех p и i
+sin_cached = sin(θ_i)  для всех p и i
 x_rotated = x * cos + rotate_half(x) * sin
 ```
 
@@ -82,11 +82,11 @@ Q_rot = RoPE(Q, seq_len)
 K_rot = RoPE(K, seq_len)
 
 scores = Q_rot @ K_rot^T / sqrt(head_dim)   [batch, heads, seq, seq]
-scores = masks(scores)                        (causal: upper triangle = -inf)
-weights = softmax(scores, dim=-1)              (row sum = 1.0)
+scores = masks(scores)                        (causal: верхний треугольник = -inf)
+weights = softmax(scores, dim=-1)              (сумма по строке = 1.0)
 output = weights @ V                          [batch, heads, seq, head_dim]
 
-concat heads → [batch, seq, d_model]
+склеить головы → [batch, seq, d_model]
 output = concat @ W_o
 ```
 
@@ -103,13 +103,13 @@ g = input @ W2           [batch, seq, 4×d_model]
 output = (h * g) @ W3     [batch, seq, d_model]
 ```
 
-### Cross entropy loss
+### Cross-entropy loss
 ```
 loss = -log(P_model(true_token))
-For random model: loss ≈ ln(vocab_size) = ln(50257) ≈ 10.82
+Для случайной модели: loss ≈ ln(vocab_size) = ln(50257) ≈ 10.82
 ```
 
-### AdamW update
+### Шаг AdamW
 ```
 momentum = β1 × momentum + (1 - β1) × gradient
 velocity = β2 × velocity + (1 - β2) × gradient^2
@@ -117,11 +117,11 @@ velocity = β2 × velocity + (1 - β2) × gradient^2
 m_hat = momentum / (1 - β1^step)
 v_hat = velocity / (1 - β2^step)
 
-weight = weight * (1 - lr * weight_decay)     (decoupled)
+weight = weight * (1 - lr * weight_decay)     (отдельно)
 weight = weight - lr * m_hat / (sqrt(v_hat) + ε)
 ```
 
-### Cosine warmup schedule
+### Расписание cosine warmup
 ```
 if step < warmup:
     lr = max_lr * step / warmup
@@ -130,87 +130,87 @@ else:
     lr = min_lr + (max_lr - min_lr) * 0.5 * (1 + cos(π * progress))
 ```
 
-### Gradient clipping
+### Обрезка градиента
 ```
 total_norm = sqrt(Σ grad_i^2)
 if total_norm > max_norm:
     scale = max_norm / total_norm
-    grad_i *= scale for all i
+    grad_i *= scale для всех i
 ```
 
-## Memory requirements (approximate)
+## Память (примерно)
 
-| Model Size | bfloat16 Weights | Optimizer (AdamW) | Total (no batch) |
+| Размер модели | Веса bfloat16 | Оптимизатор (AdamW) | Всего (без batch) |
 |---|---|---|---|
-| 17M (tiny) | 34 MB | 136 MB | 170 MB |
-| 152M (GPT-2 small) | 304 MB | 1.2 GB | 1.5 GB |
-| 7B (LLaMA) | 14 GB | 56 GB | 70 GB |
-| 70B (LLaMA) | 140 GB | 560 GB | 700 GB |
+| 17M (tiny) | 34 МБ | 136 МБ | 170 МБ |
+| 152M (GPT-2 small) | 304 МБ | 1.2 ГБ | 1.5 ГБ |
+| 7B (LLaMA) | 14 ГБ | 56 ГБ | 70 ГБ |
+| 70B (LLaMA) | 140 ГБ | 560 ГБ | 700 ГБ |
 
-Optimizer states = 2 × params × 4 bytes (float32). Gradients = params × 4 bytes.
-Total training memory ≈ 2×weights + 2×optimizer + gradients + activations.
-With bfloat16 weights: ~8 bytes per parameter for full training.
+Состояния оптимизатора = 2 × params × 4 байта (float32). Градиенты =
+params × 4 байта. Память обучения ≈ 2×веса + 2×оптимизатор + градиенты
++ активации. С весами bfloat16: ~8 байт на параметр на полное обучение.
 
-## Shape conventions
+## Соглашения по формам
 
-| Component | Input Shape | Output Shape |
+| Часть | Форма входа | Форма выхода |
 |---|---|---|
-| Tokenizer | text | [batch, seq] |
+| Tokenizer | текст | [batch, seq] |
 | Embedding | [batch, seq] | [batch, seq, d_model] |
-| RoPE | [batch, heads, seq, head_dim] | Same |
-| Attention (internal Q/K/V) | [batch, heads, seq, head_dim] | Same |
-| Attention (external) | [batch, seq, d_model] | [batch, seq, d_model] |
-| RMSNorm | [batch, seq, d_model] | Same |
-| SwiGLU | [batch, seq, d_model] | Same |
-| TransformerBlock | [batch, seq, d_model] | Same |
+| RoPE | [batch, heads, seq, head_dim] | Та же |
+| Attention (внутренние Q/K/V) | [batch, heads, seq, head_dim] | Та же |
+| Attention (снаружи) | [batch, seq, d_model] | [batch, seq, d_model] |
+| RMSNorm | [batch, seq, d_model] | Та же |
+| SwiGLU | [batch, seq, d_model] | Та же |
+| TransformerBlock | [batch, seq, d_model] | Та же |
 | LM Head | [batch, seq, d_model] | [batch, seq, vocab_size] |
-| Loss | logits + targets | scalar |
+| Loss | logits + targets | скаляр |
 
-## What a good loss looks like
+## Как выглядит хороший loss
 
 ```
-10.8: Random. Model knows nothing
-9.0:  Starting to learn word frequencies
-7.0:  Learning basic grammar
-5.0:  Coherent phrases emerging
-3.0:  Decent sentences. Still makes mistakes
-2.0:  Good model. Plausible text
-1.5:  Very good. Near production quality
-<1.0: Overfitting or memorization (on small datasets)
+10.8: Случайно. Модель ничего не знает
+9.0:  Начинает учить частоты слов
+7.0:  Учит базовую грамматику
+5.0:  Проклёвываются связные фразы
+3.0:  Вменяемые предложения. Ещё ошибается
+2.0:  Хорошая модель. Правдоподобный текст
+1.5:  Очень хорошо. Почти продакшен
+<1.0: Overfitting или зубрёжка (на мелких датасетах)
 ```
 
-## Dataset sizes
+## Размеры датасетов
 
-| Dataset | Documents | Tokens | Size |
+| Датасет | Документы | Токены | Размер |
 |---|---|---|---|
-| WikiText-103 | 28,475 | 103M | 516 MB |
-| BookCorpus | ~11,000 | 985M | 5 GB |
-| C4 | 364M | 156B | 305 GB |
-| The Pile | : | 825B | 825 GB |
+| WikiText-103 | 28 475 | 103M | 516 МБ |
+| BookCorpus | ~11 000 | 985M | 5 ГБ |
+| C4 | 364M | 156B | 305 ГБ |
+| The Pile | : | 825B | 825 ГБ |
 
-## Common error messages
+## Частые ошибки
 
-| Error | Meaning |
+| Ошибка | Что значит |
 |---|---|
-| `CUDA out of memory` | Batch too big or model too big. Reduce batch size or use gradient accumulation |
-| `nan in loss` | Learning rate too high or gradients exploded. Lower LR or add gradient clipping |
-| `loss = 10.82` | Model is random. Normal at step 0. If it stays there check optimizer and loss function |
-| `size mismatch` | Shape error. Check batch/seq/head dimensions. Common bug in reshape/permute |
-| `weights_only load failed` | PyTorch 2.6+ requires `weights_only=False` for checkpoints with custom classes |
+| `CUDA out of memory` | Batch слишком большой или модель слишком большая. Уменьши batch или поставь gradient accumulation |
+| `nan in loss` | Learning rate слишком высокий или градиенты взорвались. Снизь LR или поставь обрезку градиента |
+| `loss = 10.82` | Модель случайная. На шаге 0 нормально. Если так и осталось — смотри оптимизатор и функцию loss |
+| `size mismatch` | Ошибка формы. Смотри измерения batch/seq/head. Частый баг в reshape/permute |
+| `weights_only load failed` | PyTorch 2.6+ для чекпоинтов с своими классами просит `weights_only=False` |
 
-## Key files in the repo
+## Главные файлы в репозитории
 
 ```
 📦 how-to-train-your-gpt/
-├── main.py                         ← Single file training. Run this.
-├── requirements.txt                ← Dependencies
-├── chapters/                       ← 12 chapter textbook
-├── notebooks/                      ← 8 chapter notebooks + attention viz + colab
-├── fine-tuning/                    ← 7 files on fine-tuning + LoRA notebook
-├── explanations and examples WIP/  ← 18 topic deep dives
-│   ├── attention.md                ← Most popular. 363 lines, worked example
-│   ├── the_complete_story.md       ← 1166 lines. Everything connected
-│   ├── a_tokens_journey.md         ← 301 lines. Follow one sentence
-│   └── ... (15 more topics)
+├── main.py                         ← Обучение в одном файле. Запускай это.
+├── requirements.txt                ← Зависимости
+├── chapters/                       ← Учебник на 12 глав
+├── notebooks/                      ← 8 тетрадей по главам + viz attention + colab
+├── fine-tuning/                    ← 7 файлов про fine-tuning + тетрадь LoRA
+├── explanations and examples WIP/  ← 18 разборов тем
+│   ├── attention.md                ← Самый читаемый. 363 строки, разбор на числах
+│   ├── the_complete_story.md       ← 1166 строк. Всё связано
+│   ├── a_tokens_journey.md         ← 301 строка. Одно предложение насквозь
+│   └── ... (ещё 15 тем)
 └── README.md
 ```

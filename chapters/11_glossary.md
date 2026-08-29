@@ -1,13 +1,13 @@
-# Chapter 11 — Glossary of Modern Techniques
+# Глава 11 — Словарь современных приёмов
 
-## Complete Architecture Diagram
+## Схема всей архитектуры
 
 ```mermaid
 graph TD
-    T["Input Tokens"] --> E["Token Embedding"]
-    E --> L["x N Transformer Blocks"]
+    T["Входные токены"] --> E["Token Embedding"]
+    E --> L["× N блоков Transformer"]
 
-    subgraph Block["One Transformer Block"]
+    subgraph Block["Один блок Transformer"]
         N1["RMSNorm"] --> A["Multi-Head Attention<br/>+ RoPE + Causal Mask"]
         A --> R1(("+"))
         N1 --> R1
@@ -17,107 +17,142 @@ graph TD
         R1 --> R2
     end
 
-    L --> FN["Final RMSNorm"]
+    L --> FN["Финальный RMSNorm"]
     FN --> H["LM Head -> vocab_size"]
 ```
 
-## Techniques Summary
+## Термины
 
-| Technique | Old Way | Modern Way | Why Better |
+| Термин | На пальцах |
+|---|---|
+| **training** | Обучение: угадываем следующий токен и правим веса |
+| **loss** / **cross-entropy** | Лосс — мера ошибки. Cross-entropy штрафует, если модель не уверена в правильном токене |
+| **backprop** | Обратный проход: от лосса назад по слоям считаем, кто виноват в ошибке |
+| **gradient** | Направление, куда крутить вес, чтобы лосс упал |
+| **AdamW** | Оптимизатор Adam с отдельным weight decay |
+| **learning rate** | Размер шага |
+| **warmup** | Разгон learning rate с нуля, чтобы старт не разнёс веса |
+| **cosine schedule** | Косинусное затухание learning rate — плавно спускаемся с максимума к полу |
+| **mixed precision** | Считаем в 16 битах, мастер-веса держим в 32 |
+| **autocast** | Сам выбирает, где можно 16 бит |
+| **GradScaler** | Масштабирует лосс для float16, чтобы градиент не умер в нуле |
+| **bfloat16** | 16 бит с широким диапазоном, как у float32 |
+| **float16** | Обычные 16 бит, узкий диапазон — легко вылететь за край |
+| **gradient accumulation** | Копим градиенты с нескольких маленьких batch, потом один шаг |
+| **gradient clipping** | Обрезка слишком большого градиента |
+| **batch** | Пачка примеров за один проход |
+| **step** | Один шаг оптимизатора |
+| **checkpoint** | Чекпоинт — снимок весов на диск |
+| **DataLoader** | Конвейер: режет на batch, мешает, подгружает заранее |
+| **overfitting** | Переобучение: модель зазубрила датасет вместо языка |
+| **inference** | Генерация: модель уже не учится, только пишет текст |
+| **KV cache** | Память ключей и значений — старые токены не пересчитываем |
+| **temperature** | Насколько «горячий» выбор следующего токена |
+| **top-k** | Оставляем только k самых вероятных токенов |
+| **top-p** (nucleus) | Самый маленький набор токенов, чья сумма вероятностей ≥ p |
+| **beam search** | Держим несколько лучших гипотез сразу |
+| **repetition penalty** | Штраф за уже сказанные токены |
+| **sampling** / **greedy** | Sampling — бросаем кубик по вероятностям. Greedy — всегда берём самый вероятный токен |
+| **logits** | Сырые оценки модели до softmax |
+| **softmax** | Превращает logits в вероятности |
+
+## Сводка приёмов
+
+| Приём | Раньше | Сейчас | Почему лучше |
 |---|---|---|---|
-| **Position Encoding** | Learned (GPT-2) or Sinusoidal | **RoPE** (LLaMA, Mistral) | Relative positions, any length |
-| **Normalization** | LayerNorm | **RMSNorm** (LLaMA) | ~15% faster, equally effective |
-| **Activation** | ReLU or GELU | **SwiGLU** (PaLM, LLaMA) | Better at scale |
-| **Norm Position** | Post-Norm (after sublayer) | **Pre-Norm** (GPT-3, LLaMA) | Much more stable training |
-| **Optimizer** | SGD or Adam | **AdamW** (decoupled decay) | Better generalization |
-| **LR Schedule** | Constant or step | **Cosine with warmup** | Smoother convergence |
-| **Precision** | Float32 | **bfloat16 mixed** | 2x faster, half memory |
-| **Gradient Clipping** | None or ad-hoc | **Max norm 1.0** | Prevents explosion |
-| **Weight Init** | Xavier uniform | **Normal(0, 0.02)** | GPT-family standard |
-| **Weight Tying** | Separate embed & output | **Shared weights** | Fewer params, more signal |
-| **Training Objective** | Masked LM (BERT) | **Next-token prediction** | Enables text generation |
+| **Позиции** | Выученные (GPT-2) или синусы | **RoPE** (LLaMA, Mistral) | Относительные позиции, любая длина |
+| **Нормализация** | LayerNorm | **RMSNorm** (LLaMA) | ~на 15% быстрее, качество то же |
+| **Активация** | ReLU или GELU | **SwiGLU** (PaLM, LLaMA) | На масштабе держится лучше |
+| **Где норма** | Post-Norm (после подслоя) | **Pre-Norm** (GPT-3, LLaMA) | Обучение гораздо стабильнее |
+| **Оптимизатор** | SGD или Adam | **AdamW** (отдельный weight decay) | Обобщается лучше |
+| **Расписание LR** | Константа или ступеньки | **Cosine + warmup** | Сходится ровнее |
+| **Точность** | Float32 | **mixed precision, bfloat16** | В 2 раза быстрее, памяти вдвое меньше |
+| **Gradient clipping** | Нет или как получится | **Max norm 1.0** | Не взрывается |
+| **Старт весов** | Xavier uniform | **Normal(0, 0.02)** | Стандарт семейства GPT |
+| **Weight tying** | Отдельные embed и выход | **Общие веса** | Меньше параметров, сигнал сильнее |
+| **Цель обучения** | Masked LM (BERT) | **Следующий токен** | Можно генерировать текст |
 
-## Parameter Count Breakdown
+## Разбор числа параметров
 
-For our 151M model (LLaMA-style with SwiGLU):
+Для нашей модели на 151M (стиль LLaMA, со SwiGLU):
 
 ```
-Token Embedding:  vocab_size x d_model = 50,257 x 768 = 38,597,376
+Token Embedding:  vocab_size × d_model = 50 257 × 768 = 38 597 376
 
-Per Transformer Block (12 total):
-  Attention QKV:   3 x 768 x 768 = 1,769,472
-  Attention Out:   768 x 768     =   589,824
-  SwiGLU w1:       768 x 3072    = 2,359,296
-  SwiGLU w2:       768 x 3072    = 2,359,296
-  SwiGLU w3:       3072 x 768    = 2,359,296
-  RMSNorm x2:      768 + 768     =     1,536
-  Total/block:                  = 9,438,720
+На один блок Transformer (всего 12):
+  Attention QKV:   3 × 768 × 768 = 1 769 472
+  Attention Out:   768 × 768     =   589 824
+  SwiGLU w1:       768 × 3072    = 2 359 296
+  SwiGLU w2:       768 × 3072    = 2 359 296
+  SwiGLU w3:       3072 × 768    = 2 359 296
+  RMSNorm ×2:      768 + 768     =     1 536
+  Всего / блок:                  = 9 438 720
 
-12 blocks:  12 x 9,438,720     = 113,264,640
+12 блоков:  12 × 9 438 720     = 113 264 640
 
-Final RMSNorm:                 =       768
-LM Head: shared with embedding =         0 (weight tying!)
+Финальный RMSNorm:             =       768
+LM Head: общий с эмбеддингом   =         0 (weight tying!)
 
-Grand Total: 38,597,376 + 113,264,640 + 768 = 151,862,784 parameters
+Итого: 38 597 376 + 113 264 640 + 768 = 151 862 784 параметров
 
-For comparison: a standard GPT-2 (without SwiGLU, using GELU FFN)
-would have ~124M parameters. SwiGLU adds about 28M extra parameters
-by replacing 2 FFN weight matrices with 3 gated ones.
+Для сравнения: обычный GPT-2 (без SwiGLU, FFN на GELU)
+был бы ~124M параметров. SwiGLU добавляет примерно 28M —
+вместо 2 матриц FFN стоят 3 с вентилем.
 ```
 
-## What You've Built
+## Что у тебя теперь есть
 
-By following this tutorial, you've built a **LLaMA-style decoder-only Transformer** using the best publicly-documented techniques:
+Если шёл по гайду, у тебя с нуля собран **decoder-only Transformer в стиле LLaMA** на лучших публично описанных приёмах:
 
-- A **BPE tokenizer** (same algorithm as GPT-2/3/4)
-- A **Transformer** with modern improvements:
-  - Multi-Head Attention + **RoPE** position encoding (LLaMA, Mistral, Qwen)
-  - **RMSNorm** normalization (LLaMA, Mistral, Gemma)
-  - **SwiGLU** activation (PaLM, LLaMA, Gemini)
-  - **Pre-Norm** residual connections (GPT-3, all modern models)
-  - **Weight tying** between embedding and output (GPT-2/3)
-  - **Causal masking** for autoregressive training (all GPT-family models)
-- A **complete training pipeline**:
-  - AdamW + decoupled weight decay
-  - Cosine LR schedule with warmup
+- **BPE-токенизатор** (тот же класс алгоритма, что у GPT-2/3/4)
+- **Transformer** с современными улучшениями:
+  - Multi-Head Attention + позиции **RoPE** (LLaMA, Mistral, Qwen)
+  - Нормализация **RMSNorm** (LLaMA, Mistral, Gemma)
+  - Активация **SwiGLU** (PaLM, LLaMA, Gemini)
+  - Residual **pre-norm** (GPT-3 и все современные модели)
+  - **Weight tying** между эмбеддингом и выходом (GPT-2/3)
+  - **Causal mask** для авторегрессивного обучения (всё семейство GPT)
+- **Целый цикл обучения**:
+  - AdamW + отдельный weight decay
+  - Cosine schedule с warmup
   - Gradient accumulation
   - Mixed precision (bfloat16)
   - Gradient clipping
-  - Checkpointing
-- An **inference engine** with:
-  - Temperature scaling
-  - Top-K and Top-P sampling
+  - Чекпоинты
+- **Движок inference**:
+  - Temperature
+  - Top-k и top-p
 
-## Next Steps
+## Что покрутить дальше
 
-| Experiment | What to Change | What You'll Learn |
+| Опыт | Что менять | Чему научишься |
 |---|---|---|
-| Bigger model | Increase layers, d_model | How scale improves quality |
-| More data | Full WikiText + BookCorpus | Impact of data quality |
-| Flash Attention | Replace with flash_attn | 2-5x faster, longer context |
-| Grouped Query Attention | Reduce KV heads | Efficient inference |
-| LoRA fine-tuning | Add low-rank adapters | Fine-tune without full training |
-| KV Cache | Cache key-value pairs | 100x faster generation |
-| Mixture of Experts | Route tokens through experts | How GPT-4 scales |
+| Модель побольше | Больше слоёв, больше d_model | Как масштаб поднимает качество |
+| Больше данных | Весь WikiText + BookCorpus | Как влияет качество данных |
+| Flash Attention | Заменить на flash_attn | в 2–5 раз быстрее, длиннее контекст |
+| Grouped Query Attention | Меньше KV-голов | Дешевле inference |
+| LoRA | Низкоранговые адаптеры | Дообучить, не гоняя все веса |
+| KV cache | Кэшировать пары key-value | Генерация примерно в 100 раз быстрее |
+| Mixture of Experts | Гонять токены через экспертов | Как масштабируется GPT-4 |
 
-## Architecture Provenance Table
+## Откуда какая деталь
 
-| Technique | GPT-2 (2019) | GPT-3 (2020) | LLaMA (2023) | LLaMA 3 / Mistral / Qwen 2.5 (2024-25) | GPT-4 / Claude |
+| Приём | GPT-2 (2019) | GPT-3 (2020) | LLaMA (2023) | LLaMA 3 / Mistral / Qwen 2.5 (2024–25) | GPT-4 / Claude |
 |---|---|---|---|---|---|
-| Decoder-only | Yes | Yes | Yes | Yes | Likely |
-| Learned Position | Yes | Yes | No | No | Unknown |
-| **RoPE** | No | No | Yes | Yes | Unknown |
-| LayerNorm | Yes | Yes | No | No | Unknown |
-| **RMSNorm** | No | No | Yes | Yes | Unknown |
-| GELU | Yes | Yes | No | No | Unknown |
-| **SwiGLU** | No | No | Yes | Yes | Unknown |
-| Pre-Norm | No | Yes | Yes | Yes | Likely |
-| Weight Tying | Yes | Likely | Yes | Yes | Unknown |
-| AdamW | No | Yes | Yes | Yes | Likely |
+| Decoder-only | Да | Да | Да | Да | Скорее да |
+| Выученные позиции | Да | Да | Нет | Нет | Неизвестно |
+| **RoPE** | Нет | Нет | Да | Да | Неизвестно |
+| LayerNorm | Да | Да | Нет | Нет | Неизвестно |
+| **RMSNorm** | Нет | Нет | Да | Да | Неизвестно |
+| GELU | Да | Да | Нет | Нет | Неизвестно |
+| **SwiGLU** | Нет | Нет | Да | Да | Неизвестно |
+| Pre-Norm | Нет | Да | Да | Да | Скорее да |
+| Weight tying | Да | Скорее да | Да | Да | Неизвестно |
+| AdamW | Нет | Да | Да | Да | Скорее да |
 
-> **Bottom line:** This guide teaches the **LLaMA 3 / Mistral / Qwen 2.5 architecture** — the state of the art that is **publicly documented**. GPT-4 and Claude may use similar or different techniques; we simply don't know. But every model listed above is built on the same Transformer foundation, so by learning this architecture, you understand the core principles behind ALL modern LLMs.
+> **Коротко:** этот гайд учит архитектуре **LLaMA 3 / Mistral / Qwen 2.5** — потолок того, что **публично описано**. GPT-4 и Claude могут быть похожи или нет: мы просто не знаем. Но все модели в таблице стоят на одном фундаменте Transformer. Разобрал эту схему — понял, на чём держатся современные LLM.
 
 ---
 
-**Previous:** [Chapter 10 — Full Script](10_full_script.md)
-**Start over:** [Chapter 0 — Overview](00_overview.md)
+**Назад:** [Глава 10 — Целый скрипт](10_full_script.md)
+**Сначала:** [Глава 0 — Обзор](00_overview.md)

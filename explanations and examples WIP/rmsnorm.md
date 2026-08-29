@@ -1,101 +1,69 @@
-# RMSNorm: The Simplest Normalization That Works
+# RMSNorm: самая простая нормализация, которая работает
 
-## What is it
+## Что это
 
-RMSNorm stands for Root Mean Square Normalization. It is a tiny
-math operation that keeps numbers inside a neural network from
-growing too large or shrinking too small.
+`RMSNorm` — Root Mean Square Normalization, нормализация по среднеквадратичному. Крошечная операция: не даёт числам в сети раздуться или схлопнуться.
 
-Imagine you are stacking wooden blocks. Each block rests on the
-one below. If one block gets wider the tower leans. If one block
-gets thinner the tower falls. After stacking a hundred blocks the
-size differences multiply and the tower collapses. A neural
-network has the same problem. Values flow through dozens of
-layers. Small differences at the start become huge differences at
-the end. The model becomes unstable and stops learning.
+Представь башню из деревянных кубиков. Каждый кубик стоит на нижнем. Один кубик шире — башня кренится. Один тоньше — башня падает. Сто кубиков — мелкие разницы умножаются, башня сыпется. В нейросети то же самое. Числа бегут через десятки слоёв. Маленькая разница в начале становится огромной в конце. Модель дёргается и перестаёт учиться.
 
-RMSNorm fixes this by rescaling every layer's output so all
-values stay in a healthy range. Before the numbers go into the
-next layer RMSNorm makes their average size equal to one. Every
-layer gets clean balanced inputs. The tower stays straight.
+RMSNorm это чинит: перед следующим слоем он пересчитывает масштаб так, чтобы средняя величина чисел стала равна единице. Каждый слой получает чистый, ровный вход. Башня стоит прямо.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `attention` — внимание: модель решает, на какие слова смотреть. `residual` — остаточная связь: выход = вход + слой.
 
-RMSNorm appears before every attention layer and every feed
-forward layer inside a transformer block. Two normalizations per
-block. For a twelve block model that is twenty four RMSNorm
-operations for every sentence the model reads.
+## Где живёт
+
+RMSNorm стоит перед каждым слоем attention и перед каждым feed-forward слоем внутри блока Transformer. Две нормализации на блок. У модели из двенадцати блоков — двадцать четыре RMSNorm на каждое предложение.
+
+`SwiGLU` — активация с вентилем (gate) внутри feed-forward.
 
 ```
-Transformer Block:
+Блок Transformer:
   x → RMSNorm → Attention → +x
     → RMSNorm → SwiGLU   → +x
 ```
 
-It is the very first thing that happens when numbers enter the
-attention layer and the very first thing that happens when
-numbers enter the feed forward layer. It is the gatekeeper. No
-unruly numbers get through.
+Это первое, что случается с числами, когда они входят в attention, и первое, когда они входят в feed-forward. Привратник. Дикие числа дальше не пускает.
 
-## Why we use it instead of LayerNorm
+## Зачем не LayerNorm
 
-The original Transformer paper used LayerNorm. LayerNorm does
-three things to every vector. It subtracts the mean. It divides
-by the standard deviation. Then it applies a learned scale and
-shift. Two of those steps are unnecessary.
+В оригинальной статье Transformer стоял LayerNorm. Он делает с каждым вектором три вещи. Вычитает среднее. Делит на стандартное отклонение. Потом крутит выученный масштаб и сдвиг. Два из этих шагов лишние.
 
-Subtracting the mean was supposed to help but experiments showed
-it makes no difference. The residual connections already handle
-the centering implicitly. The learnable shift parameter was also
-unnecessary for the same reason.
+Вычитать среднее вроде должно помогать — опыты показали: разницы нет. Residual-связи и так неявно держат центр. Выученный сдвиг тоже не нужен по той же причине.
 
-RMSNorm drops both. It only calculates the root mean square and
-divides by it. No mean subtraction. No shift parameter. Just a
-simple scale factor that the model can learn.
+RMSNorm оба шага выкидывает. Считает только среднеквадратичное и делит на него. Без вычитания среднего. Без сдвига. Только простой масштаб, который модель может выучить.
 
 ```
-LayerNorm(x): ((x - mean) / std) × weight + bias   (4 operations)
-RMSNorm(x):   (x / rms(x)) × weight                (2 operations)
+LayerNorm(x): ((x - mean) / std) × weight + bias   (4 операции)
+RMSNorm(x):   (x / rms(x)) × weight                (2 операции)
 ```
 
-The result is mathematically simpler and about fifteen percent
-faster. The model trains just as well. Every modern language
-model including LLaMA Mistral and Gemma uses RMSNorm.
+Математика проще, скорость примерно на пятнадцать процентов выше. Модель учится так же хорошо. LLaMA, Mistral, Gemma и почти все новые языковые модели крутят RMSNorm.
 
-## When was it invented
+## Когда придумали
 
-RMSNorm was published in 2019 by researchers at Microsoft. They
-showed that you could remove the mean centering and bias from
-LayerNorm with no loss in quality. The idea was picked up by the
-LLaMA team at Meta in 2023. Once the most popular open source
-model used it everyone switched. Now LayerNorm is rare in new
-models.
+RMSNorm вышел в 2019 у исследователей Microsoft. Они показали: среднее и bias из LayerNorm можно снять, качество не падает. В 2023 команда LLaMA в Meta это подхватила. Как только самая популярная открытая модель переехала — переехали все. LayerNorm в новых моделях почти не встретишь.
 
-## How it works step by step
+## Как это работает, шаг за шагом
 
-Let us trace through a concrete example with a vector of four
-numbers flowing through a network layer.
+Проследим вектор из четырёх чисел, который только что вышел из слоя.
 
-### Step 1: the numbers arrive
+### Шаг 1: числа пришли
 
 ```
 x = [3.2, -1.5, 0.8, -4.1]
 ```
 
-These numbers came out of an attention layer. Some are large.
-Some are negative. If we pass them directly to the next layer the
-math might produce extreme results.
+Это выход attention. Одни большие. Одни отрицательные. Пустить их в следующий слой как есть — математика может выдать дичь.
 
-### Step 2: square every number
+### Шаг 2: каждое число в квадрат
 
 ```
 x² = [10.24, 2.25, 0.64, 16.81]
 ```
 
-Squaring makes all numbers positive and amplifies outliers. The
-negative sign on -4.1 disappears when squared.
+Квадрат делает все числа положительными и усиливает выбросы. Минус у −4.1 после квадрата пропадает.
 
-### Step 3: take the mean of the squares
+### Шаг 3: среднее квадратов
 
 ```
 mean(x²) = (10.24 + 2.25 + 0.64 + 16.81) / 4
@@ -103,62 +71,45 @@ mean(x²) = (10.24 + 2.25 + 0.64 + 16.81) / 4
          = 7.485
 ```
 
-This tells us the average energy of the vector. A value of 7.5
-means the vector is quite spread out.
+Это средняя «энергия» вектора. 7.5 значит: вектор довольно размазан.
 
-### Step 4: take the square root to get the RMS
+### Шаг 4: корень — получаем RMS
 
 ```
 rms = sqrt(7.485) = 2.736
 ```
 
-The root mean square is about 2.7. This is the typical magnitude
-of a number in this vector. Most values are roughly 2.7 away from
-zero on average.
+Среднеквадратичное около 2.7. Типичная величина числа в этом векторе. Большинство значений в среднем примерно на 2.7 от нуля.
 
-### Step 5: divide every number by the RMS
+### Шаг 5: делим каждое число на RMS
 
 ```
 x / rms = [3.2/2.736, -1.5/2.736, 0.8/2.736, -4.1/2.736]
         = [1.169, -0.548, 0.292, -1.498]
 ```
 
-Now the root mean square of this new vector is exactly 1.0. Every
-number has been scaled down proportionally. The shape of the
-vector is preserved. Only its size changed.
+Теперь RMS нового вектора ровно 1.0. Каждое число сжато пропорционально. Форма вектора та же. Поменялся только размер.
 
-### Step 6: apply a learned weight per dimension
+### Шаг 6: выученный вес на каждое измерение
 
-The model has a weight parameter for each dimension. It starts at
-1.0 and learns during training.
+У модели есть вес на каждое измерение. Старт — 1.0, дальше учится.
 
 ```
-weight = [0.95, 1.12, 0.88, 1.05]  (learned during training)
+weight = [0.95, 1.12, 0.88, 1.05]  (выучился на обучении)
 
 output = [1.169×0.95, -0.548×1.12, 0.292×0.88, -1.498×1.05]
        = [1.111, -0.614, 0.257, -1.573]
 ```
 
-The weight lets the model decide which dimensions should be
-louder and which should be quieter. A weight above 1.0 amplifies
-that dimension. A weight below 1.0 quiets it. This is the only
-learnable part of RMSNorm. Everything else is pure math with no
-parameters.
+Вес даёт модели решать: какое измерение громче, какое тише. Вес выше 1.0 — усиливает. Ниже 1.0 — приглушает. Это единственная выучиваемая часть RMSNorm. Остальное — чистая математика без параметров.
 
-## Why the weight matters
+## Зачем вес
 
-Without the learned weight the model would be forced to keep
-every dimension at exactly the same scale after normalization.
-That is too restrictive. Some dimensions carry more important
-information than others. The weight lets the model preserve those
-differences after normalization.
+Без выученного веса модель обязана держать все измерения в одном масштабе после нормы. Это слишком жёстко. Одни измерения несут больше смысла, чем другие. Вес даёт сохранить эту разницу после нормализации.
 
-Think of it like adjusting the volume of different instruments in
-a song. RMSNorm makes sure the overall volume is always the same.
-The weights let the drummer be a little louder and the violin a
-little softer while keeping that constant overall volume.
+Как крутилки громкости у инструментов в песне. RMSNorm держит общую громкость одной. Веса дают барабану чуть громче, скрипке чуть тише — общая громкость всё равно ровная.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
@@ -167,17 +118,17 @@ import torch.nn as nn
 class RMSNorm(nn.Module):
     def __init__(self, d_model, eps=1e-6):
         super().__init__()
-        # One learned weight per dimension
+        # ЧТО: один выученный вес на измерение
         self.weight = nn.Parameter(torch.ones(d_model))
-        self.eps = eps  # Tiny number to prevent division by zero
+        self.eps = eps  # ЗАЧЕМ: крошечное число, чтобы не делить на ноль
 
     def forward(self, x):
-        # Square every number and average over the last dimension
+        # ЧТО: квадрат, среднее по последнему измерению, 1/sqrt
         rms = torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
-        # Normalize and apply learned weight
+        # ЧТО: нормируем и крутим выученный вес
         return x * rms * self.weight
 
-# Test it
+# Проверка
 norm = RMSNorm(d_model=4)
 x = torch.tensor([[3.2, -1.5, 0.8, -4.1]])
 
@@ -186,13 +137,13 @@ print(f"Input:  {x}")
 print(f"Output: {output}")
 print()
 
-# Verify RMS is 1
+# ЧТО: проверяем, что RMS выхода около 1
 rms_check = torch.sqrt(output.pow(2).mean())
 print(f"RMS of output: {rms_check.item():.4f}")
 print(f"Close to 1.0: {abs(rms_check.item() - 1.0) < 0.01}")
 ```
 
-Running this code you will see something like:
+Если запустишь, увидишь примерно такое:
 
 ```
 Input:  tensor([[ 3.2000, -1.5000,  0.8000, -4.1000]])
@@ -202,38 +153,25 @@ RMS of output: 1.0000
 Close to 1.0: True
 ```
 
-The output has the same shape as the input. The relative sizes of
-the four numbers are preserved. Only the overall scale was changed
-to make the RMS exactly one.
+Форма как у входа. Относительные размеры четырёх чисел те же. Поменялся только общий масштаб: RMS ровно один.
 
-## RMSNorm versus LayerNorm versus nothing
+## RMSNorm против LayerNorm против ничего
 
-What happens if you remove normalization entirely from a deep
-transformer with ninety six layers.
+Что будет, если выкинуть нормализацию из глубокого Transformer на девяносто шесть слоёв.
 
 ```
-Without normalization:  Values drift. By layer 50 some numbers
-are 100 times their original size. Others are 0.01 times. The
-model cannot learn. Training diverges.
+Без нормы:   Числа плывут. К слою 50 одни в 100 раз больше исходных.
+             Другие в 0.01 раза. Модель не учится. Обучение разъезжается.
 
-With LayerNorm:  Values stay controlled. The model trains but the
-mean centering and bias add compute without helping. Slightly
-slower than necessary.
+С LayerNorm: Числа под контролем. Модель учится, но среднее и bias
+             жрут счёт и не помогают. Чуть медленнее, чем надо.
 
-With RMSNorm:  Values stay controlled. The model trains. No
-wasted compute on mean centering. The fastest option that works.
+С RMSNorm:   Числа под контролем. Модель учится. Среднее не считаем.
+             Самый быстрый вариант, который работает.
 ```
 
-## What you need to remember
+## Что запомнить
 
-RMSNorm keeps numbers from exploding or vanishing as they flow
-through dozens of transformer layers. It divides every vector by
-its root mean square to force the average magnitude to exactly 1.0.
-Then it lets the model learn per dimension weights to adjust
-individual volumes.
+RMSNorm не даёт числам взорваться или исчезнуть, пока они бегут через десятки слоёв Transformer. Делит каждый вектор на его среднеквадратичное — средняя величина становится ровно 1.0. Потом модель учит вес на каждое измерение и крутит громкость по отдельности.
 
-It is simpler and faster than LayerNorm because it skips two
-unnecessary steps. Every modern language model uses it. It is one
-of those small details that makes the difference between a model
-that trains and a model that diverges into nonsense after twenty
-layers.
+Проще и быстрее LayerNorm: два лишних шага сняты. Каждая современная языковая модель это крутит. Мелочь, от которой зависит, выучится модель или через двадцать слоёв уйдёт в кашу.

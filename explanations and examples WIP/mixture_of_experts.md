@@ -1,69 +1,67 @@
-# Mixture of Experts: How to Scale Without Scaling Everything
+# Mixture of Experts: масштаб без масштаба всего
 
-## The short answer
+## Коротко
 
-A Mixture of Experts model has many feed forward networks instead of
-one. Each token is routed to only a few of them. The model has far
-more total parameters than a standard model but uses only a fraction
-of them for any given token. This is how models like Mixtral 8x7B
-and GPT-4 achieve the performance of much larger models while keeping
-the compute cost of much smaller ones.
+`MoE` (Mixture of Experts) — смесь экспертов: вместо одной
+feed-forward сети много. Каждый токен идёт только в несколько из них.
+`expert` — эксперт, отдельная FFN. `router` — маршрутизатор, решает,
+каких экспертов взять. Параметров всего гораздо больше, чем у обычной
+модели, но на каждый токен работает только доля. Так Mixtral 8x7B и
+GPT-4 держат качество гораздо более крупных моделей при цене счёта
+гораздо более мелких.
 
-Think of it like a hospital. A standard model has one doctor who
-treats every patient. An MoE model has many specialist doctors. Each
-patient is sent to the two or three doctors most qualified to handle
-their case. The hospital has more total expertise but each patient
-only spends time with the relevant specialists.
+Как больница. Обычная модель — один врач на всех пациентов. MoE — много
+узких специалистов. Каждого пациента ведут к двум–трём врачам, которые
+лучше всего закрывают его случай. Больница в сумме знает больше, а
+пациент сидит только у нужных специалистов.
 
-## Where it sits
+## Куда это встаёт
 
-MoE replaces the feed forward network in each transformer block.
-Attention stays the same. Normalization stays the same. Only the
-FFN changes from a single dense network to a collection of experts
-with a router that decides which experts to use.
+MoE меняет feed-forward сеть в каждом блоке Transformer. Attention тот
+же. Нормализация та же. Меняется только FFN: вместо одной плотной сети
+набор экспертов и router, который решает, кого вызвать.
 
 ```
-Standard transformer block:
+Обычный блок Transformer:
   x → RMSNorm → Attention → +x
     → RMSNorm → FFN → +x
 
-MoE transformer block:
+Блок Transformer с MoE:
   x → RMSNorm → Attention → +x
-    → RMSNorm → Router → Expert 1 (used 30% of the time)
-                      → Expert 2 (used 25%)
-                      → Expert 3 (used 20%)
+    → RMSNorm → Router → Expert 1 (берут 30% времени)
+                      → Expert 2 (25%)
+                      → Expert 3 (20%)
                       → ...
-                      → Expert 8 (used 5%)
-                                → Combine outputs → +x
+                      → Expert 8 (5%)
+                                → Смешать выходы → +x
 ```
 
-Each expert is an entire feed forward network. Same architecture as
-our standard FFN with SwiGLU. Same input and output dimensions. The
-difference is that there are eight of them instead of one.
+Каждый expert — целая feed-forward сеть. Та же архитектура, что наша
+обычная FFN со SwiGLU. Те же входные и выходные размеры. Разница: их
+восемь, а не одна.
 
-## Why MoE works
+## Почему MoE работает
 
-Dense models use every parameter for every token. This is wasteful.
-Some parameters handle grammar. Some handle facts. Some handle
-reasoning. For any given token only a subset of parameters is
-actually useful. The rest contribute noise or are effectively dead.
+Плотная модель гоняет каждый параметр на каждый токен. Это расточительно.
+Одни параметры закрывают грамматику. Другие — факты. Третьи —
+рассуждение. Для конкретного токена полезна только часть параметров.
+Остальные дают шум или по сути мертвы.
 
-MoE lets different tokens use different paths through the model. A
-token representing a verb might use experts that specialize in verb
-conjugation and argument structure. A token representing a noun
-might use experts that specialize in entity recognition and coreference.
-The router learns to send each token to the right experts.
+MoE пускает разные токены разными путями. Токен-глагол может попасть к
+экспертам по спряжению и по валентности. Токен-существительное — к
+экспертам по сущностям и по кореференции. Router учится слать каждый
+токен к нужным экспертам.
 
-The total parameter count is larger because experts are duplicated.
-But the compute cost per token is roughly the same because only a
-few experts are activated. The model gets more capacity without more
-compute. This is capacity with low active parameters.
+Параметров всего больше: эксперты продублированы. Цена счёта на токен
+примерно та же: активны только несколько экспертов. Модель получает
+больше ёмкости без большего счёта. Это ёмкость при малом числе активных
+параметров.
 
-## The router
+## Router
 
-The router is a small linear layer. It takes the hidden state of a
-token and outputs a score for each expert. The token is sent to the
-experts with the highest scores.
+Router — маленький линейный слой. Берёт скрытое состояние токена и
+выдаёт оценку на каждого эксперта. Токен идёт к экспертам с самыми
+высокими оценками.
 
 ```python
 class Router(nn.Module):
@@ -77,101 +75,95 @@ class Router(nn.Module):
         # x: [batch, seq, d_model]
         logits = self.gate(x)  # [batch, seq, num_experts]
 
-        # Select top-k experts per token
+        # На каждый токен берём top-k экспертов
         top_k_logits, top_k_indices = torch.topk(logits, self.top_k, dim=-1)
         top_k_weights = F.softmax(top_k_logits, dim=-1)
 
         return top_k_indices, top_k_weights
 ```
 
-For each token the router selects the top two experts. It also
-outputs weights for each selected expert. The weights determine
-how much each expert contributes to the final output. The weights
-are computed by applying softmax to the top-k logits so they sum
-to one.
+На каждый токен router берёт двух лучших экспертов. Ещё выдаёт веса
+каждого выбранного. Веса решают, сколько каждый эксперт кладёт в
+финальный выход. Веса считают softmax по top-k logits, поэтому они
+суммируются в единицу.
 
-## Top-k selection
+## Выбор top-k
 
-The model does not use all experts. It uses only the top two per
-token. This is the key to MoE efficiency. With eight experts and
-top-2 selection only 25 percent of the FFN parameters are active
-for each token. The model has 8x the FFN parameters of a dense
-model but only 2x the compute.
+Модель не гоняет всех экспертов. На токен берёт только двух лучших.
+В этом эффективность MoE. Восемь экспертов, выбор top-2 — активны
+только 25 процентов параметров FFN на токен. Параметров FFN в 8 раз
+больше, чем у плотной модели, а счёта только в 2 раза больше.
 
 ```
-Dense model FFN:    768 → 3072 → 768   (7.1M params per block)
-MoE model FFN:      8 × (768 → 3072 → 768) = 56.7M params per block
-Active per token:   2 × (768 → 3072 → 768) = 14.2M params used
+FFN плотной модели:    768 → 3072 → 768   (7.1M параметров на блок)
+FFN модели MoE:        8 × (768 → 3072 → 768) = 56.7M параметров на блок
+Активно на токен:      2 × (768 → 3072 → 768) = 14.2M параметров
 
-Total FFN params:   8× larger
-Active compute:     2× larger (top-2 of 8)
+Параметров FFN всего:  в 8 раз больше
+Активный счёт:         в 2 раза больше (top-2 из 8)
 ```
 
-You get 8x the capacity for 2x the compute. This ratio improves as
-the number of experts grows. With 64 experts and top-2 selection you
-get 64× capacity for 2× compute.
+Ёмкость в 8 раз, счёт в 2 раза. Соотношение лучше, когда экспертов
+больше. 64 эксперта и top-2: ёмкость в 64 раза, счёт в 2 раза.
 
-## Load balancing
+## Балансировка нагрузки
 
-The router can learn to always send tokens to the same expert. Expert
-1 gets 80 percent of the tokens. Experts 2 through 8 are idle. The
-model becomes effectively a dense model with seven wasted experts.
+Router может выучить всегда слать токены одному и тому же эксперту.
+Expert 1 забирает 80 процентов токенов. Experts 2–8 простаивают. Модель
+по сути становится плотной, семь экспертов зря.
 
-Preventing this requires a load balancing loss. The loss encourages
-the router to distribute tokens evenly across experts. Each expert
-should receive roughly the same number of tokens over the course of
-training.
+Это чинят load balancing loss — лосс балансировки нагрузки. Он толкает
+router распределять токены по экспертам ровнее. За обучение каждый
+эксперт должен получать примерно одинаковое число токенов.
 
 ```python
 def load_balancing_loss(router_logits, expert_mask, num_experts):
     """
-    router_logits: [batch * seq, num_experts] : raw router scores
-    expert_mask:   [batch * seq, num_experts] : 1 if expert was selected
+    router_logits: [batch * seq, num_experts] : сырые оценки router
+    expert_mask:   [batch * seq, num_experts] : 1, если эксперта выбрали
 
-    Returns a scalar loss that penalizes uneven routing.
-    The loss is zero when every expert receives equal tokens.
+    Скалярный лосс, который штрафует неровную маршрутизацию.
+    Ноль, когда каждый эксперт получает равную долю токенов.
     """
-    # Fraction of tokens routed to each expert
+    # Доля токенов, ушедших к каждому эксперту
     fraction_per_expert = expert_mask.float().mean(dim=0)
 
-    # Average router probability for each expert
+    # Средняя вероятность router на каждого эксперта
     router_probs = F.softmax(router_logits, dim=-1)
     avg_prob_per_expert = router_probs.mean(dim=0)
 
     # Loss = num_experts * sum(fraction × probability)
-    # Minimized when fractions and probabilities are uniform
+    # Минимум, когда доли и вероятности равномерные
     return num_experts * (fraction_per_expert * avg_prob_per_expert).sum()
 ```
 
-The load balancing loss is added to the main language modeling loss
-with a small coefficient typically 0.01. It pushes the router toward
-uniform usage without dominating the training objective.
+Load balancing loss прибавляют к основному language modeling loss с
+маленьким коэффициентом, обычно 0.01. Он толкает router к равномерному
+использованию и не перебивает цель обучения.
 
-## Expert capacity
+## Ёмкость эксперта
 
-Even with load balancing some experts may receive more tokens than
-others in a given batch. To prevent memory spikes each expert has a
-capacity limit. If more tokens are routed to an expert than its
-capacity the overflow tokens are dropped. They pass through the
-residual connection unchanged.
+Даже с балансировкой в конкретном batch одни эксперты могут получить
+больше токенов, чем другие. Чтобы память не вспухала, у каждого
+эксперта есть потолок ёмкости. Если токенов больше ёмкости, лишние
+бросают. Они идут дальше по residual без изменений.
 
 ```
-Expert capacity = (tokens_per_batch / num_experts) × capacity_factor
+Ёмкость эксперта = (токенов_в_batch / num_experts) × capacity_factor
 
-capacity_factor = 1.25 means each expert can handle 25% more tokens
-than its fair share. Overflow tokens above this limit are dropped.
+capacity_factor = 1.25 значит: эксперт тянет на 25% больше токенов,
+чем его справедливая доля. Токены сверх лимита бросают.
 ```
 
-The capacity factor is typically 1.0 to 1.5. Higher values waste
-compute because experts are allocated for tokens they never receive.
-Lower values increase the chance of dropping tokens which degrades
-model quality.
+Capacity factor обычно от 1.0 до 1.5. Выше — зря жрёт счёт: экспертам
+выделяют токены, которые они никогда не получат. Ниже — выше шанс
+бросить токены, качество падает.
 
-Dropped tokens are not a complete loss. The residual connection
-still carries the token's information forward. The token skips the
-FFN for this layer and gets processed by the next layer's experts.
+Брошенный токен не потерян целиком. Residual всё равно несёт его
+информацию дальше. Токен пропускает FFN этого слоя и попадает к
+экспертам следующего.
 
-## The full MoE transformer block
+## Полный блок Transformer с MoE
 
 ```python
 class MoETransformerBlock(nn.Module):
@@ -181,7 +173,7 @@ class MoETransformerBlock(nn.Module):
         self.attention = MultiHeadAttention(d_model, num_heads)
         self.norm2 = RMSNorm(d_model)
 
-        # MoE replaces the single FFN
+        # MoE вместо одной FFN
         self.router = nn.Linear(d_model, num_experts, bias=False)
         self.experts = nn.ModuleList([
             SwiGLU(d_model) for _ in range(num_experts)
@@ -195,115 +187,107 @@ class MoETransformerBlock(nn.Module):
         # Attention
         x = x + self.attention(self.norm1(x), mask)
 
-        # MoE FFN
+        # FFN как MoE
         residual = x
         x = self.norm2(x)
 
-        # Route tokens to experts
+        # Маршрутизируем токены к экспертам
         logits = self.router(x)  # [batch, seq, num_experts]
         top_k_logits, top_k_indices = torch.topk(logits, self.top_k, dim=-1)
         top_k_weights = F.softmax(top_k_logits, dim=-1)  # [batch, seq, top_k]
 
-        # Process tokens through selected experts
+        # Гоняем токены через выбранных экспертов
         output = torch.zeros_like(x)
         for expert_idx in range(self.num_experts):
-            # Find tokens routed to this expert
+            # Токены, ушедшие к этому эксперту
             expert_mask = (top_k_indices == expert_idx).any(dim=-1)
             if not expert_mask.any():
                 continue
 
-            # Get the tokens for this expert
+            # Токены этого эксперта
             tokens = x[expert_mask]  # [num_routed, d_model]
 
-            # Run through the expert
+            # Прогон через эксперта
             expert_output = self.experts[expert_idx](tokens)
 
-            # Weight by the router weight for this expert
+            # Вес router для этого эксперта
             weight_idx = (top_k_indices == expert_idx).float().argmax(dim=-1)
             weights = top_k_weights[expert_mask]
             weights = weights.gather(-1, weight_idx.unsqueeze(-1))
 
-            # Accumulate weighted output
+            # Копим взвешенный выход
             output[expert_mask] += weights * expert_output
 
         x = residual + output
         return x
 ```
 
-The forward pass loops over experts. This is slow in pure Python
-but fast in optimized implementations that batch all expert
-computations into a single matrix multiplication. Libraries like
-Megablocks and DeepSpeed MoE handle this efficiently.
+Прямой проход крутит цикл по экспертам. В чистом Python это медленно.
+В заточенных реализациях все прогоны экспертов собирают в одно матричное
+умножение. Так делают Megablocks и DeepSpeed MoE.
 
-## Which models use MoE
+## Кто использует MoE
 
-| Model | Total Params | Active Params | Experts per Layer | Top-k |
+| Модель | Параметров всего | Активных | Экспертов на слой | Top-k |
 |---|---|---|---|---|
 | Mixtral 8x7B | 46.7B | 12.9B | 8 | 2 |
 | Mixtral 8x22B | 141B | 39B | 8 | 2 |
-| GPT-4 (rumored) | ~1.7T | ~280B | 8 or 16 | 2 |
-| Gemini 1.5 (rumored) | Unknown | Unknown | Unknown | Unknown |
+| GPT-4 (по слухам) | ~1.7T | ~280B | 8 или 16 | 2 |
+| Gemini 1.5 (по слухам) | неизвестно | неизвестно | неизвестно | неизвестно |
 | Switch Transformer | 1.6T | 1.6T | 2048 | 1 |
 | GLaM | 1.2T | 96B | 64 | 2 |
 
-The active parameters column is what matters for inference speed.
-Mixtral 8x7B has 46.7 billion parameters on disk but only 12.9
-billion are active per token. It runs roughly as fast as a 13
-billion parameter dense model while matching the quality of a much
-larger one.
+Для скорости inference важна колонка активных параметров. У Mixtral
+8x7B на диске 46.7 миллиарда параметров, на токен активны 12.9
+миллиарда. Бежит примерно как плотная модель на 13 миллиардов и держит
+качество гораздо более крупной.
 
-Switch Transformer used top-1 routing which sends each token to
-exactly one expert. This maximizes efficiency but hurts quality
-because tokens cannot benefit from multiple specialists. Most
-modern MoE models use top-2 as the sweet spot.
+Switch Transformer брал маршрутизацию top-1: каждый токен ровно к
+одному эксперту. Максимум эффективности, но качество страдает: токен не
+берёт нескольких специалистов. Большинство современных MoE берут top-2
+как золотую середину.
 
-## Why not use MoE everywhere
+## Почему MoE ставят не везде
 
-MoE has downsides. The model is physically larger requiring more
-memory to store. Inference memory is dominated by the KV cache not
-the model weights for long sequences so this matters less than it
-seems. But loading a 47 billion parameter model still requires more
-VRAM than loading a 13 billion parameter one even if they run at
-similar speeds.
+У MoE есть цена. Модель физически больше, хранить её тяжелее. На
+длинных последовательностях память inference ест в основном KV cache,
+не веса, так что это менее страшно, чем кажется. Но загрузить модель
+на 47 миллиардов всё равно требует больше VRAM, чем модель на 13
+миллиардов, даже если они бегут с похожей скоростью.
 
-Training is harder. The load balancing loss and expert capacity
-constraints add complexity. The router can collapse to always using
-the same expert which requires monitoring and intervention. MoE
-models are more prone to training instability than dense models.
+Учить труднее. Load balancing loss и потолок ёмкости эксперта добавляют
+сложности. Router может схлопнуться и всегда брать одного эксперта —
+это надо смотреть и чинить. MoE чаще шатается на обучении, чем плотные
+модели.
 
-Fine-tuning MoE models is trickier. With LoRA you need to decide
-whether to adapt the experts or the router or both. The interactions
-between experts and router are not yet as well understood as standard
-transformer components.
+Fine-tuning MoE капризнее. С LoRA надо решить: крутить экспертов,
+router или обоих. Связка экспертов и router понята хуже, чем обычные
+части Transformer.
 
-## Should we add MoE to our model
+## Стоит ли добавлять MoE в нашу модель
 
-Our model is too small to benefit from MoE. The expert count should
-exceed the number of useful specializations. With only 4 layers and
-152 million parameters there are not enough distinct linguistic
-patterns for experts to specialize in. A single FFN per layer is
-sufficient.
+Наша модель слишком маленькая, чтобы MoE окупился. Экспертов должно
+быть больше, чем полезных специализаций. При 4 слоях и 152 миллионах
+параметров отдельных языковых закономерностей для специализации мало.
+Одной FFN на слой хватает.
 
-MoE starts to help around the 1 billion parameter mark. Below that
-the overhead of routing and load balancing outweighs the benefit of
-additional capacity. The sweet spot for MoE is models with 10 billion
-or more parameters where the compute savings from sparse activation
-are substantial.
+MoE начинает помогать около миллиарда параметров. Ниже накладные
+расходы на маршрутизацию и балансировку съедают выигрыш от лишней
+ёмкости. Золотая середина MoE — модели от 10 миллиардов параметров,
+где экономия счёта от разреженной активации уже существенная.
 
-## What you need to remember
+## Что запомнить
 
-A Mixture of Experts model replaces each feed forward network with
-multiple expert networks. A router sends each token to the top one
-or two experts. The model has more total parameters but uses only a
-fraction per token. This gives the capacity of a large model at the
-compute cost of a smaller one.
+MoE меняет каждую feed-forward сеть на несколько сетей-экспертов.
+Router шлёт каждый токен к одному или двум лучшим. Параметров всего
+больше, на токен работает доля. Ёмкость крупной модели при цене счёта
+мелкой.
 
-Load balancing ensures all experts get used rather than collapsing
-to a single favored expert. Expert capacity limits prevent memory
-spikes from uneven routing. The router and experts are trained
-jointly with the rest of the model.
+Load balancing не даёт схлопнуться к одному любимому эксперту. Потолок
+ёмкости эксперта не даёт вспухнуть памяти от неровной маршрутизации.
+Router и эксперты учатся вместе с остальной моделью.
 
-MoE is the likely architecture behind GPT-4 and Gemini. It is the
-most practical way to scale models beyond the point where dense
-training becomes prohibitively expensive. Understanding MoE is
-understanding how the largest AI systems are built.
+MoE — вероятная архитектура за GPT-4 и Gemini. Это самый практичный
+способ растить модели дальше точки, где плотное обучение становится
+неподъёмно дорогим. Понял MoE — понял, как собраны самые крупные
+системы.

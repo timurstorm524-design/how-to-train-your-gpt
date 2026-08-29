@@ -1,217 +1,232 @@
-# Chapter 8 — The Training Pipeline
+# Глава 8 — Обучение
 
-## What Is "Training" — Really?
+## Что такое training — если по-честному?
 
-Training a language model is like teaching a child to read:
+`training` — обучение: модель снова и снова угадывает следующее слово и чуть-чуть правит веса. Это как учить ребёнка читать:
 
-1. Show them a sentence: "The cat sat on the ___"
-2. Ask them to guess the missing word
-3. If they guess right → good job, no change needed
-4. If they guess wrong → correct them, they adjust their understanding slightly
-5. Repeat millions of times with millions of sentences
+1. Показываешь фразу: «The cat sat on the ___»
+2. Просишь угадать пропущенное слово
+3. Угадал — молодец, ничего крутить не надо
+4. Ошибся — поправляешь, он чуть сдвигает понимание
+5. Повторяешь миллионы раз на миллионах фраз
 
-Mathematically, this is **gradient descent**: the model makes a prediction, measures how wrong it was (loss), then adjusts its 124 million parameters slightly to be less wrong next time.
+Математически это **gradient descent** — спуск по градиенту: модель делает предсказание, меряет, насколько промахнулась (`loss` — лосс, мера ошибки), и чуть крутит свои 124 миллиона параметров, чтобы в следующий раз промахнуться меньше.
 
-## The Training Loop — Visual
+## Цикл обучения — картинка
 
 ```mermaid
 flowchart TD
-    A["📥 Get batch of text<br/>'The cat sat on the mat'"] --> B["🔢 Tokenize<br/>[464, 3797, 3332, 319, 262, 2603]"]
-    B --> C["➡️ Forward Pass<br/>Model predicts: P(mat|The cat sat on the)"]
-    C --> D["📉 Compute Loss<br/>How wrong was the prediction?"]
-    D --> E["⬅️ Backward Pass (Backpropagation)<br/>Calculate: 'how should I change<br/>each weight to reduce loss?'"]
-    E --> F["📈 Update Weights (AdamW)<br/>Move each weight slightly in<br/>the direction that reduces loss"]
+    A["📥 Берём batch текста<br/>'The cat sat on the mat'"] --> B["🔢 Токенизируем<br/>[464, 3797, 3332, 319, 262, 2603]"]
+    B --> C["➡️ Прямой проход<br/>Модель предсказывает: P(mat|The cat sat on the)"]
+    C --> D["📉 Считаем лосс<br/>Насколько промахнулись?"]
+    D --> E["⬅️ Обратный проход (backprop)<br/>Считаем: как крутить<br/>каждый вес, чтобы лосс упал?"]
+    E --> F["📈 Обновляем веса (AdamW)<br/>Чуть сдвигаем каждый вес<br/>в сторону меньшего лосса"]
     style A fill:#1565c0,stroke:#0d47a1,color:#ffffff
     style D fill:#c62828,stroke:#b71c1c,color:#ffffff
     style F fill:#2e7d32,stroke:#1b5e20,color:#ffffff
 ```
 
-## Cross-Entropy Loss — The Math
+`batch` — пачка примеров за один проход. `backprop` (backpropagation) — обратный проход: от лосса назад по слоям считаем, кто виноват в ошибке. `AdamW` — оптимизатор Adam с отдельным weight decay; им и крутим веса.
 
-### What Loss Actually Measures
+## Cross-entropy — математика лосса
 
-Given the model's prediction for the next word:
+### Что лосс вообще меряет
+
+Модель предсказала следующее слово:
 
 ```
-True next word: "mat" (token ID 2603)
+Настоящее следующее слово: "mat" (ID токена 2603)
 
-Model's predicted probabilities:
-  "mat":   0.45  ← model thinks 45% chance of "mat"
-  "rug":   0.30  ← 30% chance of "rug"
-  "floor": 0.15  ← 15% chance
-  "table": 0.07  ← 7% chance
-  "dog":   0.03  ← 3% chance of something random
+Вероятности, которые выдала модель:
+  "mat":   0.45  ← модель думает, что «mat» с шансом 45%
+  "rug":   0.30  ← 30% на «rug»
+  "floor": 0.15  ← 15%
+  "table": 0.07  ← 7%
+  "dog":   0.03  ← 3% на что-то случайное
 ```
 
-**Cross-entropy loss** for this prediction:
+`cross-entropy` — лосс, который штрафует за то, что модель не уверена в правильном токене. Для этого предсказания:
+
 ```
 loss = -log(P("mat")) = -log(0.45) = 0.799
 ```
 
-If the model was more confident:
+Если модель увереннее:
+
 ```
-P("mat") = 0.95  →  loss = -log(0.95) = 0.051  ← much better!
+P("mat") = 0.95  →  loss = -log(0.95) = 0.051  ← гораздо лучше!
 ```
 
-If the model was wrong and confident:
+Если ошиблась и при этом уверена:
+
 ```
-P("mat") = 0.01  →  loss = -log(0.01) = 4.605  ← terrible!
+P("mat") = 0.01  →  loss = -log(0.01) = 4.605  ← плохо!
 ```
 
-### The Full Cross-Entropy Formula
+### Полная формула cross-entropy
 
-For a single prediction with true class `y` and predicted probabilities `p`:
+Одно предсказание, правильный класс `y`, предсказанные вероятности `p`:
+
 ```
 Loss = -log(p_y)
 ```
 
-For a batch of `N` predictions:
+Пачка из `N` предсказаний:
+
 ```
 Loss = -(1/N) Σ log(p_y_true)
 ```
 
-This is exactly what `F.cross_entropy(logits, targets)` computes. It:
-1. Applies softmax to convert logits → probabilities
-2. Takes negative log of the probability for the correct class
-3. Averages across all tokens in the batch
+Ровно это считает `F.cross_entropy(logits, targets)`. По шагам:
 
-### Why -log? Why not just error rate?
+1. Через `softmax` превращает `logits` — сырые оценки модели — в вероятности
+2. Берёт минус логарифм вероятности правильного класса
+3. Усредняет по всем токенам в batch
 
-| Approach | Formula | Gradient Signal |
+### Зачем −log? Почему не просто доля ошибок?
+
+| Подход | Формула | Сигнал градиента |
 |---|---|---|
-| Error rate | 1 if wrong, 0 if right | Zero gradient — can't optimize |
-| -log(p) | -log(0.45) = 0.80 | Smooth gradient — easy to optimize |
-| -(1-p) | -(1-0.45) = -0.55 | Weaker signal for confident wrong answers |
+| Доля ошибок | 1 если ошибся, 0 если угадал | Градиент ноль — крутить нечего |
+| −log(p) | −log(0.45) = 0.80 | Гладкий градиент — удобно оптимизировать |
+| −(1−p) | −(1−0.45) = −0.55 | Слабый сигнал, когда модель уверена и неправа |
 
-`-log(p)` has a special property: the gradient gets STRONGER as we get more wrong. If `p=0.01`, the gradient is 100x larger than if `p=0.99`. This means the model learns fastest from its biggest mistakes.
+У `−log(p)` особое свойство: `gradient` — направление, куда крутить вес, чтобы лосс упал — становится СИЛЬНЕЕ, чем сильнее промах. При `p=0.01` градиент в 100 раз больше, чем при `p=0.99`. Модель быстрее всего учится на самых жирных ошибках.
 
-## Backpropagation — In Plain English
+## Backprop — простыми словами
 
-"The model is a big math function with 124 million knobs. We want to find which direction to turn each knob to make the loss smaller."
+«Модель — большая математическая функция со 124 миллионами ручек. Надо понять, в какую сторону крутить каждую, чтобы лосс стал меньше.»
 
-### The Chain Rule Analogy
+### Аналогия с цепным правилом
 
-Imagine you're baking and the cake comes out too sweet. You need to reduce sugar. But you don't know how much reducing sugar by 1 gram affects sweetness. And you don't know how much reducing sweetness by 1 unit affects the "cake quality score."
+Представь: пёк торт, вышел слишком сладкий. Надо убавить сахар. Но ты не знаешь, как 1 грамм сахара меняет сладость. И не знаешь, как 1 единица сладости меняет «оценку торта».
 
 ```
-∂(quality)     ∂(quality)     ∂(sweetness)
+∂(оценка)      ∂(оценка)      ∂(сладость)
 ──────────  =  ──────────  ×  ───────────
-  ∂(sugar)      ∂(sweetness)    ∂(sugar)
-  
-  "How much        "How much      "How much
-   does sugar       sweetness      does sugar
-   affect           affects        affect
-   quality?"        quality?"      sweetness?"
+  ∂(сахар)      ∂(сладость)     ∂(сахар)
+
+  «Насколько         «Насколько      «Насколько
+   сахар              сладость        сахар
+   влияет             влияет          влияет
+   на оценку?»        на оценку?»     на сладость?»
 ```
 
-Backpropagation applies this chain rule **backwards through the entire model** — from the loss, through each layer, back to the embeddings — computing how much each parameter contributed to the error.
+Backprop гоняет это цепное правило **назад через всю модель** — от лосса, через каждый слой, до эмбеддингов — и считает, какой вклад в ошибку внёс каждый параметр.
 
-### Without Calculus: An Intuitive View
+### Без матана: на пальцах
 
 ```python
-# Imagine this is in the training loop:
-loss = F.cross_entropy(predictions, targets)  # "How wrong were we?"
-loss.backward()                                 # "Figure out WHY we were wrong"
+# Представь, что это внутри цикла обучения:
+loss = F.cross_entropy(predictions, targets)  # «Насколько промахнулись?»
+loss.backward()                                 # «Разберись, ПОЧЕМУ промахнулись»
 
-# After backward(), every parameter now has a .grad attribute:
+# После backward() у каждого параметра появляется .grad:
 print(model.token_embedding.weight.grad[9246, 42])
-# → 0.000342  "If we increase embedding cat[42] by 0.001,
-#              the loss decreases by 0.000342"
+# → 0.000342  «Если поднять эмбеддинг cat[42] на 0.001,
+#              лосс упадёт на 0.000342»
 ```
 
-## Gradient Descent with AdamW
+## Gradient descent и AdamW
 
-### Simple Gradient Descent
+### Простой спуск по градиенту
 
 ```
 weight = weight - learning_rate × gradient
 ```
 
-This is like: "If the gradient says 'go left', take a small step left."
+`learning rate` — размер шага. Читай так: «градиент говорит “налево” — делаешь маленький шаг налево».
 
-### AdamW — Three Improvements
+### AdamW — три улучшения
 
-1. **Momentum (β₁ = 0.9):** Remember the DIRECTION. Like a ball rolling down a hill — it builds speed. This smooths out noisy gradients.
+1. **Momentum (β₁ = 0.9):** помнит НАПРАВЛЕНИЕ. Как шар с горки — набирает скорость. Шумные градиенты сглаживаются.
 
-2. **Adaptive Learning Rate (β₂ = 0.95):** Each parameter gets its own learning rate based on how much it's been moving. Parameters that rarely change get bigger steps. Parameters bouncing back and forth get smaller steps.
+2. **Свой learning rate у каждого веса (β₂ = 0.95):** параметр, который редко двигается, получает шаг побольше. Параметр, который дёргается туда-сюда, — шаг поменьше.
 
-3. **Decoupled Weight Decay:** Directly shrink weights toward zero (preventing them from growing too large). Unlike vanilla Adam, this is separated from the gradient scaling.
+3. **Отдельный weight decay:** веса напрямую чуть сжимаются к нулю (чтобы не раздувались). В обычном Adam это смешано с масштабом градиента, тут — отдельно. Отсюда «W» в AdamW.
 
 ```
-AdamW update step:
+Шаг AdamW:
   momentum       = β₁ × old_momentum + (1-β₁) × gradient
   velocity       = β₂ × old_velocity + (1-β₂) × gradient²
-  corrected_m    = momentum / (1 - β₁^t)     (bias correction)
-  corrected_v    = velocity / (1 - β₂^t)     (bias correction)
-  weight         = weight (1 - lr × weight_decay)  (decoupled!)
+  corrected_m    = momentum / (1 - β₁^t)     (поправка на смещение)
+  corrected_v    = velocity / (1 - β₂^t)     (поправка на смещение)
+  weight         = weight (1 - lr × weight_decay)  (отдельно!)
   weight         = weight - lr × corrected_m / (√corrected_v + ε)
 ```
 
-## Mixed Precision Training
+## Mixed precision
 
-### Float32 vs BFloat16 vs Float16
+`mixed precision` — считаем в 16 битах, мастер-веса держим в 32. Быстрее и меньше памяти.
 
-| Format | Bits | Exponent | Mantissa | Range | Precision |
+### Float32 vs bfloat16 vs float16
+
+| Формат | Биты | Порядок | Мантисса | Диапазон | Точность |
 |---|---|---|---|---|---|
-| Float32 | 32 | 8 | 23 | ±3.4 × 10³⁸ | 7 decimal digits |
-| Float16 | 16 | 5 | 10 | ±65,504 | 3 decimal digits |
-| **BFloat16** | 16 | 8 | 7 | ±3.4 × 10³⁸ | 2 decimal digits |
+| Float32 | 32 | 8 | 23 | ±3.4 × 10³⁸ | 7 знаков |
+| Float16 | 16 | 5 | 10 | ±65 504 | 3 знака |
+| **BFloat16** | 16 | 8 | 7 | ±3.4 × 10³⁸ | 2 знака |
 
-**Why BFloat16:** Same range as float32 (no overflow!), but half the memory and 2x faster matrix multiplications. Less precision than float16, but neural networks don't need high precision — they're robust to rounding.
+`float16` — обычные 16 бит, узкий диапазон: легко вылететь за край. `bfloat16` — 16 бит с широким диапазоном, как у float32: не переполняется, памяти вдвое меньше, умножение матриц примерно в 2 раза быстрее. Точности меньше, чем у float16, но нейросети к округлению спокойны.
 
-**Our approach:** Forward pass in bfloat16 (fast), keep master weights in float32 (accurate updates).
+**Как у нас:** прямой проход в bfloat16 (быстро), мастер-веса в float32 (точные обновления).
 
 ```python
-# autocast context: automatically uses bfloat16 where safe
+# autocast — сам выбирает, где можно 16 бит
 with torch.amp.autocast(device.type, enabled=use_amp):
     _, loss = model(input_ids, targets=target_ids)
 
-# scaler handles loss scaling for float16, not needed for bfloat16 on modern GPUs
-# but included for compatibility
+# GradScaler — масштабирует лосс для float16, чтобы градиент не умер в нуле.
+# Для bfloat16 на современных GPU обычно не нужен, оставляем ради совместимости
 scaler.scale(loss).backward()
 scaler.step(optimizer)
 ```
 
-## Gradient Accumulation
+## Gradient accumulation
 
-**Problem:** You want effective batch size 32 but GPU only fits batch size 4.
+`gradient accumulation` — копим градиенты с нескольких маленьких batch и только потом делаем один шаг оптимизатора.
 
-**Solution:** Run 4 forward passes with batch=4, accumulate gradients (sum them), then do ONE optimizer step. This is mathematically equivalent to batch=32.
+**Беда:** хочешь эффективный batch 32, а в GPU влезает только 4.
+
+**Выход:** 4 прямых прохода с batch=4, градиенты складываются, потом ОДИН шаг оптимизатора. По математике это то же самое, что batch=32.
 
 ```python
-# Instead of:
-for batch_32 in data:  # Doesn't fit in GPU memory!
+# Вместо:
+for batch_32 in data:  # В память GPU не влезает!
     loss = model(batch_32)
     loss.backward()
     optimizer.step()
 
-# We do:
+# Делаем так:
 for i in range(4):
-    loss = model(batch_4)           # batch_4 fits in memory
-    (loss / 4).backward()           # Scale: each batch contributes 1/4
-                                    # Gradient ACCUMULATES in .grad attributes
-optimizer.step()                    # One update for all 4 mini-batches
-optimizer.zero_grad()              # Reset for next accumulation cycle
+    loss = model(batch_4)           # batch_4 в память влезает
+    (loss / 4).backward()           # Масштаб: каждый batch даёт 1/4
+                                    # Градиент КОПИТСЯ в .grad
+optimizer.step()                    # Одно обновление на все 4 мини-batch
+optimizer.zero_grad()              # Сброс перед следующим циклом накопления
 ```
 
-## Overfitting — The Model "Memorizes"
+## Overfitting — модель «зазубрила»
 
-**What it looks like:** Training loss keeps decreasing, but generated text gets worse — repetitive, nonsensical, or copying training data verbatim.
+`overfitting` — переобучение: модель запомнила датасет вместо языка.
 
-**Why it happens:** The model memorizes the training data instead of learning general language patterns.
+**Как выглядит:** лосс на обучении всё падает, а сгенерированный текст хуже — повторы, бред, или копипаста из обучающих данных слово в слово.
 
-**How we prevent it:**
-| Technique | How It Helps |
+**Почему:** модель зубрила примеры, а не общие закономерности языка.
+
+**Как не допустить:**
+
+| Приём | Чем помогает |
 |---|---|
-| **Dropout (0.1)** | Randomly disables 10% of neurons during training — forces redundancy |
-| **Weight decay (0.1)** | Keeps weights small — large weights → memorization |
-| **Large, diverse dataset** | More data → harder to memorize everything |
-| **Early stopping** | Stop training when validation loss stops improving |
-| **Gradient clipping** | Prevents a few examples from dominating weight updates |
+| **Dropout (0.1)** | На обучении случайно выключает 10% нейронов — заставляет держать запасные пути |
+| **Weight decay (0.1)** | Держит веса маленькими — большие веса → зубрёжка |
+| **Большой разный датасет** | Больше данных → всё не зазубришь |
+| **Early stopping** | Останавливаемся, когда лосс на проверке перестал падать |
+| **Gradient clipping** | Обрезка градиента: один бешеный пример не должен рулить обновлением |
 
-## Complete Training Code
+## Полный код обучения
 
-### Dataset
+### Датасет
 
 ```python
 import torch
@@ -220,43 +235,43 @@ from torch.utils.data import Dataset
 
 class TextDataset(Dataset):
     """
-    WHAT: Prepares text data by splitting into training chunks.
-    WHY: The model learns to predict the next token. Each chunk
-         provides input-target pairs for next-token prediction.
+    ЧТО: готовит текст: режет на куски для обучения.
+    ЗАЧЕМ: модель учится предсказывать следующий токен. Каждый кусок
+         даёт пары вход–цель для этой задачи.
 
-         Each sample: input[t] and target[t+1] for all positions t.
-         This is called "teacher forcing" — we show the correct
-         answer for every position during training.
+         В каждом примере: input[t] и target[t+1] на всех позициях t.
+         Это teacher forcing — на обучении подсовываем правильный
+         ответ на каждой позиции, а не то, что модель только что сказала.
     """
 
     def __init__(self, texts: list[str], tokenizer, max_seq_len: int = 1024):
         self.tokenizer = tokenizer
         self.max_seq_len = max_seq_len
 
-        # ===== Concatenate all texts with EOS separators =====
-        # WHY: EOS prevents the model from learning false connections
-        #      between unrelated documents.
+        # ===== Склеить все тексты, между ними EOS =====
+        # ЗАЧЕМ: EOS не даёт модели выдумать связь
+        #      между несвязанными документами.
         all_tokens = []
         for text in texts:
             tokens = tokenizer.encode(text)
             all_tokens.extend(tokens)
-            all_tokens.append(tokenizer.eos_token_id)  # Document boundary marker
+            all_tokens.append(tokenizer.eos_token_id)  # Метка границы документа
 
         self.tokens = torch.tensor(all_tokens, dtype=torch.long)
-        print(f"Total tokens in dataset: {len(self.tokens):,}")
+        print(f"Всего токенов в датасете: {len(self.tokens):,}")
 
     def __len__(self) -> int:
-        """Number of chunks. Each uses max_seq_len+1 tokens."""
+        """Число кусков. Каждый берёт max_seq_len+1 токенов."""
         return (len(self.tokens) - 1) // self.max_seq_len
 
     def __getitem__(self, idx: int) -> tuple:
         """
-        Returns (input_ids, target_ids) for one chunk.
-        Target is shifted by 1 position:
+        Возвращает (input_ids, target_ids) для одного куска.
+        Цель сдвинута на 1 позицию:
 
         tokens:    [The,  cat,  sat,  on,   the,  mat,  EOS,  The,  dog,  ...]
         idx=0:     [The,  cat,  sat,  on,   the]     ← input_ids
-                   [cat,  sat,  on,   the,  mat]     ← target_ids (shifted)
+                   [cat,  sat,  on,   the,  mat]     ← target_ids (сдвиг)
         """
         start = idx * self.max_seq_len
         end = start + self.max_seq_len
@@ -265,24 +280,28 @@ class TextDataset(Dataset):
         return input_ids, target_ids
 ```
 
-### Data Loading
+### Загрузка данных
+
+`DataLoader` — конвейер: режет на batch, мешает, подгружает заранее.
 
 ```python
 from datasets import load_dataset
 
 
 def load_training_data(max_samples: int = None):
-    """Download WikiText-103 — clean Wikipedia text."""
-    print("Loading dataset: wikitext-103-raw-v1...")
+    """Скачать WikiText-103 — чистый текст Wikipedia."""
+    print("Загружаю датасет: wikitext-103-raw-v1...")
     dataset = load_dataset("Salesforce/wikitext", "wikitext-103-raw-v1", split="train")
     texts = [item["text"] for item in dataset if item["text"].strip()]
     if max_samples:
         texts = texts[:max_samples]
-    print(f"Loaded {len(texts):,} documents")
+    print(f"Загружено документов: {len(texts):,}")
     return texts
 ```
 
-### LR Scheduler
+### Расписание learning rate
+
+`warmup` — разгон learning rate с нуля, чтобы старт не разнёс веса. `cosine schedule` — косинусное затухание learning rate: плавно спускаемся с максимума к полу.
 
 ```python
 import math
@@ -290,13 +309,13 @@ import math
 
 class CosineWarmupScheduler:
     """
-    WHAT: Three-phase learning rate schedule.
-    WHY: Warmup prevents early instability. Cosine decay provides
-         smooth convergence. Minimum floor prevents zero learning.
+    ЧТО: learning rate в три фазы.
+    ЗАЧЕМ: warmup не даёт обучению развалиться в начале. Косинус
+         плавно сводит к концу. Пол не даёт шагу стать нулём.
 
-    Phase 1 (Warmup):    LR: 0 → max_lr  (linear increase over warmup_steps)
-    Phase 2 (Decay):     LR: max_lr → min_lr (cosine curve)
-    Phase 3 (Minimum):   LR: min_lr (constant)
+    Фаза 1 (warmup):     LR: 0 → max_lr  (линейный рост за warmup_steps)
+    Фаза 2 (затухание):  LR: max_lr → min_lr (косинус)
+    Фаза 3 (пол):        LR: min_lr (константа)
     """
     def __init__(self, optimizer, warmup_steps, max_steps, max_lr=3e-4, min_lr=1e-5):
         self.optimizer = optimizer
@@ -329,17 +348,19 @@ class CosineWarmupScheduler:
         self.current_step = state_dict["current_step"]
 ```
 
-### Optimizer
+`step` — один шаг оптимизатора: посчитали градиент, обновили веса.
+
+### Оптимизатор
 
 ```python
 def create_optimizer(model, config):
     """
-    WHAT: AdamW with two parameter groups (with/without weight decay).
-    WHY: Norm layers and biases should NOT get weight decay — it
-         pushes them toward zero, destroying normalization.
+    ЧТО: AdamW с двумя группами параметров (с weight decay и без).
+    ЗАЧЕМ: слои нормализации и bias НЕ должны получать weight decay —
+         он тянет их к нулю и ломает нормализацию.
 
-    Group 1 (weight_decay > 0): Linear weights, embeddings
-    Group 2 (weight_decay = 0): Biases, RMSNorm, LayerNorm
+    Группа 1 (weight_decay > 0): линейные веса, эмбеддинги
+    Группа 2 (weight_decay = 0): bias, RMSNorm, LayerNorm
     """
     decay_params = []
     no_decay_params = []
@@ -363,7 +384,9 @@ def create_optimizer(model, config):
     )
 ```
 
-### The Training Loop
+### Цикл обучения
+
+`checkpoint` — чекпоинт, снимок весов. Кладём на диск, чтобы не потерять прогресс.
 
 ```python
 import torch
@@ -373,8 +396,9 @@ import os
 
 def train(model, train_dataset, config, device, save_dir="checkpoints"):
     """
-    WHAT: The main training loop.
-    WHY: Iterates: forward → backward → update, logging and saving periodically.
+    ЧТО: главный цикл обучения.
+    ЗАЧЕМ: крутим: прямой проход → обратный → обновление,
+         периодически пишем лог и сохраняем чекпоинт.
     """
     os.makedirs(save_dir, exist_ok=True)
     model = model.to(device)
@@ -401,8 +425,8 @@ def train(model, train_dataset, config, device, save_dir="checkpoints"):
     start_time = time.time()
 
     print(f"\n{'='*60}")
-    print(f"Training! Params: {model.get_num_params():,} | Device: {device}")
-    print(f"Effective batch: {config.batch_size * config.grad_accum_steps}")
+    print(f"Учимся! Параметров: {model.get_num_params():,} | Устройство: {device}")
+    print(f"Эффективный batch: {config.batch_size * config.grad_accum_steps}")
     print(f"{'='*60}\n")
 
     while step < config.max_steps:
@@ -413,12 +437,12 @@ def train(model, train_dataset, config, device, save_dir="checkpoints"):
             input_ids = input_ids.to(device, non_blocking=True)
             target_ids = target_ids.to(device, non_blocking=True)
 
-            # ===== FORWARD: Predict next tokens, measure error =====
+            # ===== ПРЯМОЙ ПРОХОД: предсказать следующие токены, померить ошибку =====
             with torch.amp.autocast(device.type, enabled=use_amp):
                 _, loss = model(input_ids, targets=target_ids)
             loss = loss / config.grad_accum_steps
 
-            # ===== BACKWARD: Calculate how to improve =====
+            # ===== ОБРАТНЫЙ ПРОХОД: понять, как стать лучше =====
             if scaler:
                 scaler.scale(loss).backward()
             else:
@@ -426,7 +450,7 @@ def train(model, train_dataset, config, device, save_dir="checkpoints"):
 
             total_loss += loss.item() * config.grad_accum_steps
 
-            # ===== UPDATE: Every grad_accum_steps, optimize =====
+            # ===== ОБНОВЛЕНИЕ: каждые grad_accum_steps шагаем оптимизатором =====
             if (batch_idx + 1) % config.grad_accum_steps == 0:
                 if scaler:
                     scaler.unscale_(optimizer)
@@ -441,19 +465,19 @@ def train(model, train_dataset, config, device, save_dir="checkpoints"):
                 scheduler.step()
                 step += 1
 
-                # Logging every 100 steps
+                # Лог каждые 100 шагов
                 if step % 100 == 0 or step == 1:
                     avg_loss = total_loss / (100 if step > 0 else 1)
                     elapsed = time.time() - start_time
                     tps = (step * config.batch_size * config.grad_accum_steps
                            * config.max_seq_len) / elapsed
-                    print(f"Step {step:>6,}/{config.max_steps:,} | "
-                          f"Loss: {avg_loss:.4f} | LR: {scheduler.get_lr():.2e} | "
-                          f"Toks/sec: {tps:,.0f}")
+                    print(f"Шаг {step:>6,}/{config.max_steps:,} | "
+                          f"Лосс: {avg_loss:.4f} | LR: {scheduler.get_lr():.2e} | "
+                          f"Токенов/с: {tps:,.0f}")
                     loss_history.append((step, avg_loss))
                     total_loss = 0.0
 
-                # Save checkpoint every 5000 steps
+                # Чекпоинт каждые 5000 шагов
                 if step % 5000 == 0:
                     checkpoint = {
                         "step": step, "model_state_dict": model.state_dict(),
@@ -462,39 +486,39 @@ def train(model, train_dataset, config, device, save_dir="checkpoints"):
                         "loss": avg_loss, "config": config,
                     }
                     torch.save(checkpoint, f"{save_dir}/checkpoint_step_{step}.pt")
-                    print(f"   Saved checkpoint at step {step}")
+                    print(f"   Сохранил чекпоинт на шаге {step}")
                     if avg_loss < best_loss:
                         best_loss = avg_loss
                         torch.save(checkpoint, f"{save_dir}/best_model.pt")
 
     total_time = time.time() - start_time
     print(f"\n{'='*60}")
-    print(f"Done! {total_time/60:.1f} min | Best loss: {best_loss:.4f}")
+    print(f"Готово! {total_time/60:.1f} мин | Лучший лосс: {best_loss:.4f}")
     print(f"{'='*60}\n")
     return loss_history
 
 
 def plot_loss(loss_history, save_path="loss_curve.png"):
     """
-    WHAT: Visualize training progress.
-    WHY: Loss curves diagnose problems:
-         ↘ Steady decrease: training is working
-         → Flat line: stalled (higher LR, check data)
-         ↗ Increasing: overfitting (more dropout, weight decay)
-         ⚡ Spikes: unstable (lower LR, longer warmup)
+    ЧТО: нарисовать, как шло обучение.
+    ЗАЧЕМ: кривая лосса диагностирует беду:
+         ↘ Ровно падает: обучение живое
+         → Плоская линия: застряли (подними LR, проверь данные)
+         ↗ Растёт: overfitting (больше dropout, weight decay)
+         ⚡ Скачки: нестабильно (ниже LR, длиннее warmup)
     """
     import matplotlib.pyplot as plt
     steps, losses = zip(*loss_history)
     plt.figure(figsize=(10, 5))
     plt.plot(steps, losses)
-    plt.xlabel("Training Step"); plt.ylabel("Loss")
-    plt.title("GPT Training Loss")
+    plt.xlabel("Шаг обучения"); plt.ylabel("Лосс")
+    plt.title("Лосс обучения GPT")
     plt.grid(True, alpha=0.3)
     plt.tight_layout(); plt.savefig(save_path, dpi=150); plt.close()
-    print(f"Loss curve saved to {save_path}")
+    print(f"Кривая лосса сохранена в {save_path}")
 ```
 
 ---
 
-**Previous:** [Chapter 7 — GPT Model](07_gpt_model.md)
-**Next:** [Chapter 9 — Inference](09_inference.md)
+**Назад:** [Глава 7 — Вся модель GPT](07_gpt_model.md)
+**Дальше:** [Глава 9 — Inference](09_inference.md)

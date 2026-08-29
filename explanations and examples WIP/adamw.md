@@ -1,180 +1,115 @@
-# AdamW: The Optimizer That Trains Language Models
+# AdamW: оптимизатор, которым учат языковые модели
 
-## What is it
+## Что это
 
-AdamW is the algorithm that updates the model's weights during
-training. After computing how wrong a prediction was and
-calculating which direction to move each weight AdamW decides
-exactly how far to move. It does this intelligently based on the
-history of past gradients for each parameter.
+`AdamW` — оптимизатор Adam с отдельным weight decay. Алгоритм, который на обучении крутит веса модели. После того как посчитали, насколько предсказание мимо, и в какую сторону двигать каждый вес, AdamW решает, *насколько далеко* двигать. Решает умно: смотрит историю прошлых градиентов каждого параметра.
 
-Think of it like hiking down a mountain in the fog. You cannot
-see the bottom. You can only feel which direction is downhill.
-You take a step. Then you feel again. A naive hiker always takes
-the same size step. But some parts of the mountain are steep
-and need big steps. Others are flat and need small steps. AdamW
-remembers how steep each parameter has been and adjusts the step
-size accordingly. It also remembers the general direction to keep
-momentum going.
+Как спускаться с горы в тумане. Дна не видно. Чувствуешь только, куда вниз. Шагнул. Снова почувствовал. Наивный турист всегда шагает одной длины. Но где-то склон крутой — нужен большой шаг. Где-то плоский — маленький. AdamW помнит, насколько крутым был каждый параметр, и крутит размер шага. Ещё помнит общее направление, чтобы держать инерцию.
 
-The W in AdamW stands for decoupled weight decay. This is the key
-innovation over the original Adam optimizer. Weight decay slowly
-pushes all weights toward zero to prevent them from growing too
-large. In AdamW this push is separated from the gradient
-calculation. The separation makes weight decay work correctly.
+W в AdamW — decoupled weight decay, отдельный штраф за большие веса. Это главное отличие от обычного Adam. Weight decay медленно толкает все веса к нулю, чтобы они не раздувались. В AdamW этот толчок отделён от расчёта градиента. Из-за отделения weight decay работает как надо.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `gradient clipping` — обрезка слишком большого градиента. `embedding` — эмбеддинг, вектор смысла токена. `RMSNorm` — нормализация по RMS.
 
-AdamW is called every training step after backward propagation.
-It takes the gradients that have been computed and clipped and
-applies them to the model weights.
+## Где живёт
+
+AdamW вызывается на каждом шаге обучения после обратного прохода. Берёт уже посчитанные и обрезанные градиенты и применяет их к весам модели.
 
 ```python
 loss.backward()
 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-optimizer.step()  # AdamW updates weights here
+optimizer.step()  # ЧТО: здесь AdamW крутит веса
 optimizer.zero_grad()
 ```
 
-## Why we use it instead of plain gradient descent
+## Зачем не обычный градиентный спуск
 
-Plain gradient descent is simple. Move each weight in the
-direction that reduces the loss. The step size is the same for
-every weight.
+Обычный градиентный спуск простой. Двигай каждый вес в сторону, которая уменьшает лосс. Размер шага у всех весов один.
 
 ```
 weight = weight - learning_rate × gradient
 ```
 
-This has three problems.
+Три беды.
 
-First the step size is fixed. A weight that needs a big change
-gets the same size step as a weight that needs a tiny change. The
-learning rate must be chosen for the most sensitive weights. This
-makes training slow for all other weights.
+Первая: размер шага фиксированный. Весу, которому нужна большая правка, дают тот же шаг, что весу с крошечной правкой. Learning rate приходится выбирать под самые чувствительные веса. Остальные учатся медленно.
 
-Second there is no momentum. If the gradient is noisy and points
-in a different direction each step the optimizer zigzags back and
-forth making slow progress. Momentum smooths out the noise by
-incorporating the direction from previous steps.
+Вторая: нет инерции (momentum). Если градиент шумный и каждый шаг тычет в другую сторону, оптимизатор зигзагает и ползёт. Momentum сглаживает шум: подмешивает направление прошлых шагов.
 
-Third there is no weight decay. Without regularization weights
-can grow arbitrarily large. Large weights mean the model is over
-confident about some patterns and ignores others. The model
-overfits.
+Третья: нет weight decay. Без регуляризации веса могут раздуться как угодно. Большие веса значат: модель слишком уверена в одних паттернах и игнорирует другие. Модель переобучается.
 
-AdamW solves all three problems.
+AdamW закрывает все три.
 
-## When was it invented
+## Когда придумали
 
-Adam was published in 2014 by Diederik Kingma and Jimmy Ba. It
-quickly became the default optimizer for deep learning. But
-researchers noticed that the weight decay implementation in Adam
-was entangled with the adaptive learning rates. This meant weight
-decay did not actually prevent large weights. It mostly just
-slowed down training.
+Adam вышел в 2014 у Дидерика Кингмы и Джимми Ба. Быстро стал дефолтным оптимизатором глубокого обучения. Потом заметили: weight decay в Adam смешан с адаптивными learning rate. Из-за этого weight decay почти не мешал большим весам. В основном просто замедлял обучение.
 
-AdamW was proposed in 2017 by Ilya Loshchilov and Frank Hutter.
-They showed that decoupling weight decay from the adaptive
-learning rates fixed the problem. AdamW achieved better
-generalization than Adam with the same hyperparameters. The fix
-was simple but the impact was large. GPT-3 trained with AdamW.
-LLaMA trained with AdamW. Every modern language model uses AdamW.
+AdamW предложили в 2017 Илья Лощилов и Франк Хуттер. Они показали: отдели weight decay от адаптивных learning rate — проблема уходит. AdamW обобщался лучше Adam на тех же гиперпараметрах. Фикс простой, удар большой. GPT-3 учили AdamW. LLaMA учили AdamW. Каждая современная языковая модель крутит AdamW.
 
-## How it works
+## Как это работает
 
-AdamW maintains two running averages for each parameter. The first
-is the momentum which tracks the average direction of recent
-gradients. The second is the velocity which tracks the average
-magnitude of recent gradients.
+AdamW держит два скользящих средних на каждый параметр. Первое — momentum: среднее направление недавних градиентов. Второе — velocity: средняя величина недавних градиентов.
 
-### Step 1: compute the noisy gradient
+### Шаг 1: считаем шумный градиент
 
 ```python
 gradient = compute_gradient(loss, weight)
 ```
 
-This is the raw signal from one batch of data. It is noisy. A
-single batch might give a misleading direction.
+Сырой сигнал с одной пачки данных. Он шумный. Одна пачка может ткнуть в ложную сторону.
 
-### Step 2: update the momentum
+### Шаг 2: обновляем momentum
 
 ```python
 momentum = beta1 × momentum + (1 - beta1) × gradient
 ```
 
-The momentum is a weighted average of past gradients. Beta1 is
-usually 0.9. This means recent gradients count for ninety percent
-and older gradients fade away. The momentum smooths out noise and
-gives a stable direction.
+Momentum — взвешенное среднее прошлых градиентов. Beta1 обычно 0.9. Значит недавние градиенты весят девяносто процентов, старые затухают. Momentum сглаживает шум и даёт стабильное направление.
 
-### Step 3: update the velocity
+### Шаг 3: обновляем velocity
 
 ```python
 velocity = beta2 × velocity + (1 - beta2) × gradient²
 ```
 
-The velocity tracks how much each parameter has been moving.
-Beta2 is usually 0.95. Parameters that have been making large
-moves get a high velocity. Parameters that have been sitting
-still get a low velocity.
+Velocity следит, насколько каждый параметр уже двигался. Beta2 обычно 0.95. Параметры, которые делали большие ходы, получают высокую velocity. Параметры, которые сидели спокойно, — низкую.
 
-### Step 4: bias correction
+### Шаг 4: поправка на смещение
 
-Both momentum and velocity start at zero. In the first few steps
-they are biased toward zero. The bias correction fixes this.
+И momentum, и velocity стартуют с нуля. В первые шаги они смещены к нулю. Bias correction это чинит.
 
 ```python
 momentum_corrected = momentum / (1 - beta1^t)
 velocity_corrected = velocity / (1 - beta2^t)
 ```
 
-Where t is the current step number. After many steps the
-correction becomes negligible. But in the first few steps it
-prevents the optimizer from taking tiny useless steps.
+t — номер текущего шага. Через много шагов поправка почти ноль. А в первые шаги она не даёт оптимизатору делать крошечные бесполезные шаги.
 
-### Step 5: decoupled weight decay
+### Шаг 5: отдельный weight decay
 
 ```python
 weight = weight × (1 - learning_rate × weight_decay)
 ```
 
-This shrinks every weight by a tiny fraction. Weight decay is
-usually 0.1. With a learning rate of 0.0003 each weight is
-multiplied by 0.99997 per step. Over thousands of steps this
-gently pushes weights toward zero. Only weights that constantly
-receive strong gradients survive. Weights that are not useful
-fade away.
+Каждый вес чуть сжимается. Weight decay обычно 0.1. При learning rate 0.0003 каждый вес за шаг умножается на 0.99997. За тысячи шагов это мягко толкает веса к нулю. Выживают только веса, которые постоянно получают сильные градиенты. Бесполезные веса затухают.
 
-Note that this step happens before the gradient update and is
-completely independent of the gradient. This is the decoupled
-part of AdamW. In the original Adam weight decay was mixed in
-with the gradient scaling which made it ineffective.
+Заметь: этот шаг до градиентного обновления и полностью от градиента независим. Это и есть decoupled часть AdamW. В обычном Adam weight decay мешали с масштабированием градиента — из-за этого он почти не работал.
 
-### Step 6: apply the gradient
+### Шаг 6: применяем градиент
 
 ```python
 weight = weight - learning_rate × momentum_corrected / (sqrt(velocity_corrected) + eps)
 ```
 
-The gradient step is scaled by the learning rate. Then it is
-divided by the square root of the velocity. Parameters with high
-velocity have been changing a lot so we take smaller steps.
-Parameters with low velocity have been stable so we can take
-larger steps. The epsilon prevents division by zero.
+Шаг градиента масштабируется learning rate. Потом делится на корень из velocity. Параметры с высокой velocity уже сильно менялись — шагаем мельче. Параметры с низкой velocity были стабильны — можно шагнуть шире. Epsilon не даёт делить на ноль.
 
-## Two parameter groups
+## Две группы параметров
 
-Not all parameters should get weight decay. The biases and
-normalization weights are one dimensional. They adjust the offset
-and scale of activations. Pushing them toward zero would prevent
-them from doing their job. We create two groups of parameters
-with different weight decay values.
+Не всем параметрам нужен weight decay. Смещения (bias) и веса нормализации одномерные. Они крутят сдвиг и масштаб активаций. Толкать их к нулю — мешать им работать. Делаем две группы параметров с разным weight decay.
 
 ```python
 def create_optimizer(model, config):
-    decay_params = []      # Linear and embedding weights
-    no_decay_params = []   # Biases and normalization weights
+    decay_params = []      # ЧТО: веса Linear и embedding
+    no_decay_params = []   # ЧТО: bias и веса нормализации
 
     for name, param in model.named_parameters():
         if not param.requires_grad:
@@ -190,44 +125,31 @@ def create_optimizer(model, config):
     ], lr=3e-4, betas=(0.9, 0.95), eps=1e-8)
 ```
 
-The decay group gets weight decay of 0.1. The no decay group gets
-zero weight decay. Each group is treated separately by the
-optimizer.
+Группа decay получает weight decay 0.1. Группа no decay — ноль. Оптимизатор ведёт каждую группу отдельно.
 
-## The hyperparameters
+## Гиперпараметры
 
-Every optimizer has settings called hyperparameters. For AdamW
-the important ones are:
+У каждого оптимизатора есть настройки — гиперпараметры. У AdamW важные такие:
 
 ```
 learning_rate = 0.0003  (3e-4)
-  How big a step to take. Smaller is safer but slower.
+  Насколько большой шаг. Меньше — безопаснее, но медленнее.
 
 betas = (0.9, 0.95)
-  How much to trust past gradients. Higher means smoother updates.
+  Насколько верить прошлым градиентам. Выше — обновления глаже.
 
 weight_decay = 0.1
-  How aggressively to push weights toward zero. Higher prevents
-  overfitting but too high makes the model forget.
+  Насколько жёстко толкать веса к нулю. Выше — меньше переобучения,
+  слишком высоко — модель забывает.
 
 eps = 0.00000001 (1e-8)
-  A tiny number to prevent division by zero. Never needs tuning.
+  Крошечное число, чтобы не делить на ноль. Крутить не надо.
 ```
 
-These values are the LLaMA defaults and have been battle tested
-on models from one billion to seventy billion parameters. Unless
-you are doing something unusual there is rarely a reason to
-change them.
+Это дефолты LLaMA. Их проверили на моделях от одного миллиарда до семидесяти миллиардов параметров. Если ты не делаешь что-то странное, менять их почти никогда не нужно.
 
-## What you need to remember
+## Что запомнить
 
-AdamW is the standard optimizer for training language models. It
-combines momentum for stability adaptive learning rates for
-efficiency and decoupled weight decay for regularization. The
-three mechanisms work together to make training fast stable and
-resistant to overfitting.
+AdamW — стандартный оптимизатор для обучения языковых моделей. В нём momentum для стабильности, адаптивные learning rate для скорости и отдельный weight decay для регуляризации. Три механизма вместе делают обучение быстрым, стабильным и устойчивым к переобучению.
 
-Every production language model trains with AdamW. The
-hyperparameters are well established and rarely need tuning. Like
-gradient clipping it has no meaningful downside. It is simply the
-right tool for the job.
+Каждую боевую языковую модель учат AdamW. Гиперпараметры давно устоялись и почти не требуют крутилки. Как gradient clipping, у него нет осмысленного минуса. Просто правильный инструмент.

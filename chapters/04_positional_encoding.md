@@ -1,129 +1,145 @@
-# Chapter 4 — Positional Encoding: Teaching Order
+# Глава 4 — Позиционное кодирование: учим порядок
 
-## The 5-Year-Old Analogy
+## Аналогия для пятилетки
 
-Consider two sentences:
-- "The **dog** bit the **man**."  — scary
-- "The **man** bit the **dog**."  — weird
+Два предложения:
+- «The **dog** bit the **man**.»  — страшно
+- «The **man** bit the **dog**.»  — странно
 
-Same words, different order -> **completely different meaning**.
+Те же слова, другой порядок → **совсем другой смысл**.
 
-But the Transformer reads all words **at once** (not one by one like humans do). It has **no idea** which word comes first! So we must **stamp each word with its position** before feeding it to the model.
+Но Transformer читает все слова **сразу** (не по одному, как человек). Он **не знает**, какое слово первое! Поэтому каждое слово надо **пометить позицией**, прежде чем скармливать модели.
 
-## The Three Generations of Position Encoding
+`positional encoding` — позиционное кодирование, способ сказать модели, где стоит токен (`token` — токен, кусок текста, с которым работает модель).
 
-| Method | How It Works | Pros | Cons | Used By |
+## Три поколения кодирования позиции
+
+`RoPE` — Rotary Position Embeddings, поворотные позиционные эмбеддинги. `attention` — attention, механизм внимания. Q, K, V — query/key/value (запрос, ключ, значение).
+
+| Метод | Как работает | Плюсы | Минусы | Кто использует |
 |---|---|---|---|---|
-| **Learned** | Each position gets its own learned vector | Simple, flexible | Can't handle sequences longer than training | GPT-2, BERT |
-| **Sinusoidal** | Fixed sine/cosine waves by position | Works for any length | Weaker at relative positions | Original Transformer |
-| **RoPE** | Rotates Q,K vectors by position angle | Perfect relative positions, any length | Slightly more complex | LLaMA, Mistral, Qwen, Gemma |
-| **ALiBi** | Adds a bias to attention scores based on distance | No learned params, very fast | Less expressive | BLOOM, MPT |
+| **Learned** | У каждой позиции свой выученный вектор | Просто, гибко | Не умеет последовательности длиннее, чем на обучении | GPT-2, BERT |
+| **Sinusoidal** | Фиксированные волны sine/cosine по позиции | Любая длина | Слабее на относительных позициях | Оригинальный Transformer |
+| **RoPE** | Крутит векторы Q, K на угол от позиции | Идеальные относительные позиции, любая длина | Чуть сложнее | LLaMA, Mistral, Qwen, Gemma |
+| **ALiBi** | Добавляет сдвиг к оценкам attention по расстоянию | Нет выученных параметров, очень быстро | Меньше выразительности | BLOOM, MPT |
 
-## Modern Approach: Rotary Position Embeddings (RoPE)
+## Как делают сейчас: поворотные позиционные эмбеддинги (RoPE)
 
-Instead of **adding** position numbers to embeddings, RoPE **rotates** the query and key vectors by an angle that depends on position.
+Английское имя `Rotary Position Embeddings` читается по кускам:
 
-### The Math Intuition
+- **Rotary** — поворотные. Вектор крутят, как стрелку на часах. Не «ротационные»: это тот же смысл, только калька. В статье и в коде имеют в виду именно *поворот*.
+- **Position** — позиция. Место слова в предложении: первое, второе, третье…
+- **Embeddings** — эмбеддинги. Векторы, в которых живёт информация. Не «позиции эмбеддингов», а **эмбеддинги позиции**: в вектор записывают *где стоит слово*.
 
-In 2D, rotating a vector `(x, y)` by angle `θ` gives:
+Коротко: RoPE — способ пометить порядок слов, **поворачивая** вектор, а не прибавляя к нему номер.
+
+Вместо того чтобы **прибавлять** номера позиций к эмбеддингам (`embedding` — эмбеддинг, вектор смысла токена), RoPE **крутит** векторы query и key — запрос и ключ — на угол, который зависит от позиции.
+
+### Интуиция математики
+
+В 2D поворот вектора `(x, y)` на угол `θ` даёт:
 ```
 x' = x*cos(θ) - y*sin(θ)
 y' = x*sin(θ) + y*cos(θ)
 ```
 
-RoPE does this for EVERY pair of dimensions in the query and key vectors. The rotation angle for position `p` and dimension pair `2i, 2i+1` is:
+RoPE делает это для КАЖДОЙ пары измерений в векторах query и key. Угол поворота для позиции `p` и пары измерений `2i, 2i+1`:
 
 ```
 θ(p, i) = p / (10000^(2i/d_model))
 ```
 
-**Key insight:** The angle depends on `p` (position) and `i` (dimension pair index). Lower dimension pairs rotate FAST (capturing local word relationships). Higher pairs rotate SLOW (capturing long-range relationships).
+`d_model` — размерность вектора внутри модели.
 
-### Numerical Worked Example
+**Главная мысль:** угол зависит от `p` (позиции) и `i` (номера пары измерений). Нижние пары крутятся БЫСТРО (локальные связи между словами). Верхние — МЕДЛЕННО (дальние связи).
 
-Let's trace RoPE with a tiny model: `d_model=4`, processing position `p=1`:
+### Численный разбор
 
-**Step 1: Compute frequencies for each dimension pair**
+Проследим RoPE на крошечной модели: `d_model=4`, позиция `p=1`:
 
-```
-Pair 0 (dims 0,1): freq = 1 / 10000^(0/4)   = 1 / 1       = 1.000
-Pair 1 (dims 2,3): freq = 1 / 10000^(2/4)   = 1 / 10000^0.5 = 1 / 100 = 0.010
-```
-
-**Step 2: Compute rotation angle for position p=1**
+**Шаг 1: частоты для каждой пары измерений**
 
 ```
-Pair 0 angle: θ₀ = p * freq₀ = 1 * 1.000 = 1.000 radian (≈ 57.3°)
-Pair 1 angle: θ₁ = p * freq₁ = 1 * 0.010 = 0.010 radian (≈ 0.57°)
+Пара 0 (измерения 0,1): freq = 1 / 10000^(0/4)   = 1 / 1       = 1.000
+Пара 1 (измерения 2,3): freq = 1 / 10000^(2/4)   = 1 / 10000^0.5 = 1 / 100 = 0.010
 ```
 
-**Step 3: Apply rotation to a query vector at position 1**
+**Шаг 2: угол поворота для позиции p=1**
 
 ```
-Before RoPE: q₁ = [0.8, 0.3, -0.5, 0.2]
+Угол пары 0: θ₀ = p * freq₀ = 1 * 1.000 = 1.000 радиан (≈ 57.3°)
+Угол пары 1: θ₁ = p * freq₁ = 1 * 0.010 = 0.010 радиан (≈ 0.57°)
+```
 
-Rotate pair 0 (dims 0,1) by 57.3°:
+**Шаг 3: поворачиваем вектор query на позиции 1**
+
+```
+До RoPE: q₁ = [0.8, 0.3, -0.5, 0.2]
+
+Поворот пары 0 (измерения 0,1) на 57.3°:
   dim0' = 0.8*cos(1.0) - 0.3*sin(1.0) = 0.8*0.540 - 0.3*0.842 = 0.432 - 0.253 = 0.179
   dim1' = 0.8*sin(1.0) + 0.3*cos(1.0) = 0.8*0.842 + 0.3*0.540 = 0.674 + 0.162 = 0.836
 
-Rotate pair 1 (dims 2,3) by 0.57°:
+Поворот пары 1 (измерения 2,3) на 0.57°:
   dim2' = -0.5*cos(0.01) - 0.2*sin(0.01) = -0.5*1.000 - 0.2*0.010 = -0.500 - 0.002 = -0.502
   dim3' = -0.5*sin(0.01) + 0.2*cos(0.01) = -0.5*0.010 + 0.2*1.000 = -0.005 + 0.200 = 0.195
 
-After RoPE: q₁' = [0.179, 0.836, -0.502, 0.195]
+После RoPE: q₁' = [0.179, 0.836, -0.502, 0.195]
 ```
 
-Now let's compute what happens at positions 1 and 3:
+Теперь что происходит на позициях 1 и 3:
 
 ```
-Position 1: θ₀ = 1.0 rad,  θ₁ = 0.01 rad
-Position 3: θ₀ = 3.0 rad,  θ₁ = 0.03 rad
+Позиция 1: θ₀ = 1.0 рад,  θ₁ = 0.01 рад
+Позиция 3: θ₀ = 3.0 рад,  θ₁ = 0.03 рад
 
-The dot product q₁ · k₃ will depend on the DIFFERENCE:
-  Δθ₀ = 3.0 - 1.0 = 2.0 rad
-  Δθ₁ = 0.03 - 0.01 = 0.02 rad
-  
-This difference depends ONLY on (3-1)=2, the relative distance!
-Absolute positions don't matter — only how far apart they are.
+Скалярное произведение q₁ · k₃ зависит от РАЗНИЦЫ:
+  Δθ₀ = 3.0 - 1.0 = 2.0 рад
+  Δθ₁ = 0.03 - 0.01 = 0.02 рад
+
+Эта разница зависит ТОЛЬКО от (3-1)=2, относительного расстояния!
+Абсолютные позиции не важны — важно, насколько они далеко друг от друга.
 ```
 
-This is why RoPE is brilliant: the attention score between position `i` and `j` depends **only** on their relative distance `(j-i)`, not their absolute positions.
+Вот почему RoPE хорош: оценка attention между позициями `i` и `j` зависит **только** от относительного расстояния `(j-i)`, не от абсолютных номеров.
 
-### Why theta=10000?
+### Почему theta=10000?
 
-The base frequency `theta = 10000` controls the "spread" of frequencies:
+Базовая частота `theta = 10000` задаёт «разброс» частот:
 
 ```
-Low theta (e.g., 100):
-  - All dimension pairs rotate similarly
-  - Model is more "position-agnostic" — better for long contexts
-  - But loses fine-grained position resolution
+Маленькая theta (например 100):
+  - Все пары измерений крутятся похоже
+  - Модель более «безразлична к позиции» — лучше на длинном контексте
+  - Но теряет мелкое разрешение по позиции
 
-High theta (e.g., 100000):
-  - Very different rotation speeds across dimensions
-  - Better at distinguishing nearby positions
-  - But struggles with very long contexts
+Большая theta (например 100000):
+  - Скорости поворота по измерениям сильно разные
+  - Лучше различает близкие позиции
+  - Но плохо на очень длинном контексте
 
-10000 was found empirically to balance these tradeoffs.
+10000 нашли эмпирически: баланс этих крайностей.
 ```
 
-### Extending Context Beyond Training Length
+### Контекст длиннее, чем на обучении
 
-What if we trained on 2048 tokens but want to use 4096 at inference?
+А если учили на 2048 токенах, а на inference (генерация уже обученной моделью) хотим 4096?
 
-**The problem:** RoPE was precomputed for positions 0-2047. Position 3000 was never seen.
+**Проблема:** RoPE заранее посчитан для позиций 0–2047. Позицию 3000 модель не видела.
 
-**Solutions:**
-| Method | How It Works | Quality |
+**Что делают:**
+| Метод | Как работает | Качество |
 |---|---|---|
-| **Linear interpolation** | Position / scale (e.g., p/2 for 2x length) | OK, loses resolution |
-| **NTK-aware scaling** | Scale theta differently per frequency | Good |
-| **YaRN** | NTK + temperature scaling | Best (used in production) |
-| **Retrain** | Just train on longer sequences | Perfect but expensive |
+| **Linear interpolation** | Позиция / масштаб (например p/2 при удвоении длины) | Норм, теряем разрешение |
+| **NTK-aware scaling** | Масштабировать theta по-разному на каждую частоту | Хорошо |
+| **YaRN** | NTK + масштабирование temperature | Лучшее (так делают в проде) |
+| **Переучить** | Просто учить на более длинных последовательностях | Идеально, но дорого |
 
-For our small training run, this doesn't matter — but know that it's a hot research area for production models.
+Для нашего маленького прогона это неважно — но знай: для боевых моделей это горячая тема.
 
-## RoPE Code — Annotated
+`temperature` — temperature, температура: насколько «случайный» выбор следующего токена.
+
+## Код RoPE — с комментариями
 
 ```python
 import torch
@@ -133,78 +149,78 @@ import math
 
 class RotaryPositionalEmbedding(nn.Module):
     """
-    WHAT: Rotary Position Embeddings (RoPE).
-    WHY: Instead of ADDING position info to embeddings,
-         we ROTATE Q and K vectors by position-dependent angles.
-         The dot product q_i · k_j then depends ONLY on (j-i),
-         which is exactly what attention should care about.
+    ЧТО: поворотные позиционные эмбеддинги (RoPE).
+    ЗАЧЕМ: вместо того чтобы ПРИБАВЛЯТЬ позицию к эмбеддингам,
+         мы КРУТИМ векторы Q и K на углы, зависящие от позиции.
+         Тогда скалярное произведение q_i · k_j зависит ТОЛЬКО от (j-i),
+         а attention как раз должно смотреть на это.
 
-         Paper: "RoFormer" (Su et al., 2021)
-         Used in: LLaMA 1/2/3, Mistral, Mixtral, Qwen 1/2, Gemma
+         Статья: "RoFormer" (Su et al., 2021)
+         Стоит в: LLaMA 1/2/3, Mistral, Mixtral, Qwen 1/2, Gemma
 
-         How it works at a glance:
-         1. For each pair of dimensions (0,1), (2,3), (4,5), ...
-         2. Rotate by angle = position * frequency
-         3. Lower dims rotate fast (local position)
-            Higher dims rotate slow (global position)
-         4. The dot product naturally depends on relative distance
+         Как это выглядит целиком:
+         1. Для каждой пары измерений (0,1), (2,3), (4,5), ...
+         2. Поворот на угол = позиция * частота
+         3. Нижние измерения крутятся быстро (локальная позиция)
+            Верхние — медленно (глобальная позиция)
+         4. Скалярное произведение само зависит от относительного расстояния
     """
 
     def __init__(self, d_model: int, max_seq_len: int = 2048, theta: float = 10000.0):
         """
-        WHAT: Precompute rotation frequencies for fast lookup.
+        ЧТО: заранее посчитать частоты поворота, чтобы потом быстро доставать.
 
         Args:
-            d_model:     Head dimension (e.g., 64 for GPT-2). Must be even.
-            max_seq_len: Precompute angles for positions 0..max_seq_len-1.
-            theta:       Base frequency. 10000 is standard. Controls the
-                         spread between fast and slow rotation frequencies.
+            d_model:     размерность головы (например 64 у GPT-2). Должна быть чётной.
+            max_seq_len: заранее посчитать углы для позиций 0..max_seq_len-1.
+            theta:       базовая частота. 10000 — стандарт. Задаёт
+                         разброс между быстрыми и медленными частотами поворота.
         """
         super().__init__()
 
-        # WHAT: Verify d_model is even (must have pairs to rotate)
+        # ЧТО: проверить, что d_model чётный (пары для поворота обязательны)
         assert d_model % 2 == 0, (
             f"d_model ({d_model}) must be even for RoPE. "
             f"Each pair of dimensions needs a partner to rotate with."
         )
 
-        # WHAT: Create dimension indices: [0, 2, 4, ..., d_model-2]
-        # WHY: Each pair (2i, 2i+1) gets the same rotation frequency.
-        #      We only need half the indices because pairs share.
+        # ЧТО: индексы измерений: [0, 2, 4, ..., d_model-2]
+        # ЗАЧЕМ: каждая пара (2i, 2i+1) получает одну частоту поворота.
+        #      Нужна только половина индексов — пары делят частоту.
         dim_indices = torch.arange(0, d_model, 2).float()
 
-        # WHAT: Compute rotation frequencies
-        # WHY: theta_i = 1 / (theta ^ (2i / d_model))
+        # ЧТО: посчитать частоты поворота
+        # ЗАЧЕМ: theta_i = 1 / (theta ^ (2i / d_model))
         #
-        #      i=0:  1 / 10000^(0/64)      = 1.0      → fast rotation (local)
-        #      i=30: 1 / 10000^(60/64)     ≈ 0.0001   → slow rotation (global)
+        #      i=0:  1 / 10000^(0/64)      = 1.0      → быстрый поворот (локально)
+        #      i=30: 1 / 10000^(60/64)     ≈ 0.0001   → медленный поворот (глобально)
         #
-        #      This multi-scale approach means some dimensions
-        #      capture local word order while others capture
-        #      long-range position relationships.
+        #      Несколько масштабов сразу: одни измерения
+        #      ловят порядок соседних слов, другие —
+        #      дальные позиционные связи.
         inv_freq = 1.0 / (theta ** (dim_indices / d_model))
 
-        # WHAT: Precompute angles for all positions
-        # WHY: Computing cos/sin during training is expensive.
-        #      Precomputing them once and caching is 100x faster.
+        # ЧТО: заранее посчитать углы для всех позиций
+        # ЗАЧЕМ: считать cos/sin на каждом шаге обучения дорого.
+        #      Посчитал один раз и закэшировал — в 100 раз быстрее.
         positions = torch.arange(max_seq_len).float()     # [0, 1, 2, ..., 2047]
 
-        # WHAT: Outer product: each position x each frequency
-        #       freqs[p, i] = p * inv_freq[i] = angle for position p, dim pair i
-        #       Shape: [max_seq_len, d_model/2]
+        # ЧТО: внешнее произведение: каждая позиция × каждая частота
+        #       freqs[p, i] = p * inv_freq[i] = угол для позиции p, пары i
+        #       Форма: [max_seq_len, d_model/2]
         freqs = torch.outer(positions, inv_freq)
 
-        # WHAT: Duplicate to full dimension
-        # WHY: Each dim pair (2i, 2i+1) gets the same angle,
-        #      so we copy each angle: [θ0, θ1, θ2, ...] -> [θ0, θ0, θ1, θ1, ...]
+        # ЧТО: размножить до полной размерности
+        # ЗАЧЕМ: пара измерений (2i, 2i+1) получает один и тот же угол,
+        #      поэтому копируем: [θ0, θ1, θ2, ...] -> [θ0, θ0, θ1, θ1, ...]
         emb = freqs.repeat_interleave(2, dim=-1)         # [max_seq_len, d_model]
 
-        # WHAT: Cache cos and sin for all positions
-        # WHY: register_buffer means these move with model.to(device)
-        #      and are saved with model.state_dict(), but are NOT
-        #      trainable parameters (no gradients needed).
-        self.register_buffer("cos_cached", emb.cos())   # cos of each angle
-        self.register_buffer("sin_cached", emb.sin())   # sin of each angle
+        # ЧТО: закэшировать cos и sin для всех позиций
+        # ЗАЧЕМ: register_buffer — они едут вместе с model.to(device)
+        #      и пишутся в model.state_dict(), но это НЕ
+        #      обучаемые параметры (градиенты не нужны).
+        self.register_buffer("cos_cached", emb.cos())   # cos каждого угла
+        self.register_buffer("sin_cached", emb.sin())   # sin каждого угла
 
     @staticmethod
     @staticmethod
@@ -215,42 +231,43 @@ class RotaryPositionalEmbedding(nn.Module):
 
     def forward(self, x: torch.Tensor, seq_len: int) -> torch.Tensor:
         """
-        WHAT: Apply RoPE to queries or keys.
+        ЧТО: применить RoPE к query или key.
 
-        Input:  [batch, num_heads, seq_len, head_dim]
-                x can be either Q or K (NOT V — values don't need position)
-        Output: Same shape, rotated by position-dependent angles
+        Вход:  [batch, num_heads, seq_len, head_dim]
+               batch — батч, пачка примеров; num_heads — число голов attention
+               x — это Q или K (НЕ V — значениям позиция не нужна)
+        Выход: та же форма, повёрнутая на углы от позиции
 
-        WHY applied only to Q and K:
-        The attention score = Q_i · K_j controls WHICH values to attend to.
-        We want this score to depend on relative position.
-        The VALUE vectors carry content — position is irrelevant for the
-        content itself. Position only matters for deciding which tokens
-        to pay attention TO.
+        ЗАЧЕМ только Q и K:
+        Оценка attention = Q_i · K_j решает, на КАКИЕ values смотреть.
+        Мы хотим, чтобы эта оценка зависела от относительной позиции.
+        Векторы VALUE несут содержимое — позиция самому содержимому
+        не важна. Позиция нужна только чтобы решить, на какие токены
+        смотреть.
         """
-        # WHAT: Extract cos and sin for current sequence length
-        # WHY: If seq_len=512 but max_seq_len=2048, we only need
-        #      the first 512 rows of the cached cos/sin tables.
+        # ЧТО: взять cos и sin на текущую длину последовательности
+        # ЗАЧЕМ: если seq_len=512, а max_seq_len=2048, нужны
+        #      только первые 512 строк закэшированных таблиц cos/sin.
         cos = self.cos_cached[:seq_len]   # [seq_len, head_dim]
         sin = self.sin_cached[:seq_len]   # [seq_len, head_dim]
 
-        # WHAT: Add batch and head dimensions for broadcasting
-        # WHY: cos/sin are [seq_len, head_dim]. We need them to
-        #      multiply with x [batch, heads, seq_len, head_dim].
-        #      unsqueeze(0).unsqueeze(0) adds dims at positions 0 and 1:
+        # ЧТО: добавить измерения batch и head для broadcasting
+        # ЗАЧЕМ: cos/sin имеют форму [seq_len, head_dim]. Надо
+        #      умножить на x [batch, heads, seq_len, head_dim].
+        #      unsqueeze(0).unsqueeze(0) добавляет оси в позициях 0 и 1:
         #      [seq_len, head_dim] -> [1, 1, seq_len, head_dim]
-        #      Now they broadcast correctly over batch and heads.
+        #      Теперь они правильно растягиваются по batch и heads.
         cos = cos.unsqueeze(0).unsqueeze(0)
         sin = sin.unsqueeze(0).unsqueeze(0)
 
-        # WHAT: Execute rotation: x_rotated = x*cos(θ) + rotate_half(x)*sin(θ)
-        # WHY: This is mathematically equivalent to applying a 2D rotation
-        #      matrix to each pair of dimensions, but implemented in pure
-        #      element-wise operations — much faster and parallelizable.
+        # ЧТО: сам поворот: x_rotated = x*cos(θ) + rotate_half(x)*sin(θ)
+        # ЗАЧЕМ: математически это та же 2D-матрица поворота
+        #      на каждую пару измерений, но через поэлементные
+        #      операции — быстрее и лучше параллелится.
         return (x * cos) + (self.rotate_half(x) * sin)
 ```
 
 ---
 
-**Previous:** [Chapter 3 — Embeddings](03_embeddings.md)
-**Next:** [Chapter 5 — Attention](05_attention.md)
+**Назад:** [Глава 3 — Эмбеддинги](03_embeddings.md)
+**Дальше:** [Глава 5 — Attention](05_attention.md)

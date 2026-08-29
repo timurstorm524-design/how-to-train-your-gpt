@@ -1,18 +1,18 @@
-# Data Preparation for Fine-Tuning
+# Подготовка данных для fine-tuning
 
-## The short answer
+## Коротко
 
-Fine-tuning data is a collection of examples. Each example shows the
-model what to do. Give it an input and the desired output. After seeing
-thousands of examples the model learns the pattern and can produce
-correct outputs for new inputs. The quality of the data matters more
-than the quantity. Cleaning the data and formatting it consistently is
-most of the work.
+Данные для fine-tuning — дообучения под задачу — это набор примеров.
+Обычно это instruction tuning — обучение на инструкциях. Каждый пример
+показывает модели, что делать. Даёшь вход и нужный выход.
+После тысяч примеров модель ловит закономерность и выдаёт верные ответы
+на новые входы. Качество данных важнее количества. Почистить набор и
+держать формат одинаковым — большая часть работы.
 
-## The basic format
+## Базовый формат
 
-Every example has at least an instruction and a response. Some examples
-also have a system prompt or context.
+В каждом примере есть как минимум инструкция и ответ. Иногда ещё
+system prompt — системный запрос — или контекст.
 
 ```json
 {
@@ -22,14 +22,14 @@ also have a system prompt or context.
 }
 ```
 
-The input field is optional. Many tasks only need an instruction. The
-model learns from the pattern of instruction followed by response.
+Поле input необязательное. Многим задачам хватает одной инструкции.
+Модель учится на связке «инструкция, потом ответ».
 
-## Chat templates
+## Chat template
 
-Most fine-tuned models use a chat format. The instruction and response
-are wrapped in special tokens that tell the model where the user
-message ends and the assistant response begins.
+Большинство дообученных моделей сидит в формате чата. Инструкцию и ответ
+оборачивают в специальные токены: где кончается сообщение пользователя
+и где начинается ответ ассистента. Это chat template — шаблон чата.
 
 ```
 <|user|>
@@ -39,79 +39,75 @@ The capital of France is Paris.
 <|endoftext|>
 ```
 
-The exact tokens depend on the base model. LLaMA uses `[INST]` and
-`[/INST]`. Mistral uses `<s>[INST]` and `[/INST]`. Open source chat
-models often use `<|user|>` and `<|assistant|>` markers. Using the
-wrong tokens means the model does not recognize the format and
-produces garbage.
+Точные токены зависят от базовой модели. LLaMA берёт `[INST]` и
+`[/INST]`. Mistral — `<s>[INST]` и `[/INST]`. Открытые чат-модели часто
+ставят метки `<|user|>` и `<|assistant|>`. Не те токены — модель не
+узнаёт формат и выдаёт мусор.
 
-## How much data you need
+## Сколько данных нужно
 
-The minimum is around one hundred examples. Below that the model cannot
-generalize. It memorizes the examples and fails on new inputs. A
-thousand examples is solid for most tasks. Ten thousand is good for
-complex tasks like multi-turn conversation or code generation. Beyond
-ten thousand the returns diminish quickly.
-
-```
-100 examples:   Bare minimum. Model might not generalize.
-1,000 examples: Good for most classification and simple QA tasks.
-5,000 examples: Good for instruction following and summarization.
-10,000+ examples: Complex tasks. Diminishing returns after this.
-```
-
-The quality of each example matters more than the total count. A
-thousand carefully written examples beat ten thousand sloppy ones.
-Every mistake in the training data teaches the model to make that
-mistake. The model learns to replicate patterns. Not to judge them.
-
-## Cleaning the data
-
-Before training go through your data and remove anything that would
-teach the model bad habits.
-
-Examples of what to remove. Responses that are cut off or incomplete.
-Responses that contradict the instruction. Instructions that are
-ambiguous or impossible to follow. Repeated examples. Examples where
-the response is in the wrong language or format. Examples with
-offensive or harmful content.
+Нижняя граница — около ста примеров. Меньше — модель не обобщает.
+Запоминает примеры и сыпется на новых входах. Тысяча примеров — крепко
+для большинства задач. Десять тысяч — хорошо для сложных вещей вроде
+многоходового разговора или генерации кода. Дальше десяти тысяч отдача
+падает быстро.
 
 ```
-Good example:
-  Instruction: "What is 2 + 2?"
-  Response: "2 + 2 equals 4."
-
-Bad example (vague):
-  Instruction: "Tell me about math."
-  Response: "It's cool."
-
-Bad example (contradicts):
-  Instruction: "Give a short answer."
-  Response: "Let me explain this in great detail over several paragraphs..."
+100 примеров:     Самый минимум. Модель может не обобщить.
+1 000 примеров:   Хватает для классификации и простой QA.
+5 000 примеров:   Хватает для следования инструкциям и выжимок.
+10 000+ примеров: Сложные задачи. Дальше отдача быстро падает.
 ```
 
-## Balancing the data
+Качество каждого примера важнее общего счёта. Тысяча аккуратно
+написанных бьёт десять тысяч разгильдяйских. Каждая ошибка в обучающих
+данных учит модель делать ту же ошибку. Модель копирует закономерности.
+Не судит их.
 
-Fine-tuning can unbalance the model. If you train only on one task the
-model gets worse at everything else. This is called catastrophic
-forgetting. The model forgets how to have a normal conversation because
-every training example is a specific task.
+## Чистка данных
 
-Mix in some general conversation examples. About ten percent of your
-data should be normal chat. This keeps the model from losing its
-general abilities while learning the new task.
+Перед обучением пройди набор и выкинь всё, что научит модель дурным
+привычкам.
 
-## The prompt matters
+Что выкидывать. Обрезанные или недописанные ответы. Ответы, которые
+противоречат инструкции. Инструкции двусмысленные или невыполнимые.
+Повторы. Ответ не на том языке или не в том формате. Оскорбительное
+или вредное содержимое.
 
-The instruction text affects the results. Different phrasings produce
-different behaviors. If you train with instructions like *Summarize
-this* the model learns to summarize when it sees those words. If
-someone asks *Give me a short version* instead the model might not
-recognize it as a summarization request.
+```
+Хороший пример:
+  Инструкция: "What is 2 + 2?"
+  Ответ: "2 + 2 equals 4."
 
-Write instructions in multiple ways. For each task provide three or
-four different phrasings of the same instruction. This teaches the
-model the intent behind the words rather than the exact wording.
+Плохой пример (размыто):
+  Инструкция: "Tell me about math."
+  Ответ: "It's cool."
+
+Плохой пример (противоречит):
+  Инструкция: "Give a short answer."
+  Ответ: "Let me explain this in great detail over several paragraphs..."
+```
+
+## Баланс данных
+
+Fine-tuning может перекосить модель. Учишь только одной задаче — она
+хуже справляется со всем остальным. Это catastrophic forgetting —
+катастрофическое забывание. Модель забывает обычный разговор, потому что каждый учебный
+пример — узкая задача.
+
+Подмешай обычные разговорные примеры. Около десяти процентов набора —
+обычный чат. Тогда модель не теряет общие умения, пока учит новое.
+
+## Prompt имеет значение
+
+Prompt — формулировка запроса — влияет на результат. Разные формулировки
+дают разное поведение. Учишь на *Summarize this* — модель суммирует, когда видит
+эти слова. Кто-то спросит *Give me a short version* — она может не
+узнать в этом просьбу сделать выжимку.
+
+Пиши инструкции по-разному. На каждую задачу дай три–четыре формулировки
+одной и той же просьбы. Так модель учит намерение за словами, а не
+точную фразу.
 
 ```
 "Summarize this paragraph."
@@ -120,22 +116,23 @@ model the intent behind the words rather than the exact wording.
 "Briefly summarize what this says."
 ```
 
-All four mean the same thing. Training on all four variants makes the
-model robust to different phrasings.
+Все четыре значат одно. Обучение на всех четырёх вариантах делает
+модель устойчивой к разным формулировкам.
 
-## Splitting the data
+## Как делить данные
 
-Divide your data into training and validation sets. Train on ninety
-percent. Evaluate on ten percent. The validation set tells you if the
-model is learning the task or just memorizing the examples.
+Раздели набор на обучение и валидацию. Учи на девяноста процентах.
+Проверяй на десяти. Валидация показывает: модель учит задачу или просто
+запоминает примеры.
 
-If the training loss goes down but the validation loss goes up the
-model is memorizing. Stop training. Reduce the number of steps or
-increase dropout. If both go down you are on the right track.
+Loss на обучении падает, на валидации растёт — модель запоминает.
+Останови обучение. Уменьши число шагов или подними dropout. Оба
+падают — ты на верном пути.
 
-## A real example
+## Живой пример
 
-Here is a small instruction tuning dataset in the format used by Alpaca.
+Небольшой набор для instruction tuning — обучения на инструкциях — в
+формате Alpaca.
 
 ```json
 [
@@ -157,16 +154,16 @@ Here is a small instruction tuning dataset in the format used by Alpaca.
 ]
 ```
 
-Each example is a self-contained lesson. The model sees the instruction
-and learns to produce the output. After thousands of examples it can
-handle variations of instructions it has never seen before.
+Каждый пример — отдельный урок. Модель видит инструкцию и учится
+выдавать выход. После тысяч примеров она справляется с вариациями
+инструкций, которых не видела.
 
-## What you need to remember
+## Что запомнить
 
-Fine-tuning data is instruction response pairs. The format uses special
-tokens specific to each base model. A thousand good examples beats ten
-thousand bad ones. Clean the data carefully. The model learns to
-replicate patterns not to judge their quality. Mix in general
-conversation to prevent catastrophic forgetting. Vary the phrasing of
-instructions to build robustness. Split into training and validation
-sets to monitor for memorization.
+Данные для fine-tuning — пары инструкция–ответ. Формат держит
+специальные токены, свои у каждой базовой модели. Тысяча хороших
+примеров бьёт десять тысяч плохих. Чисти набор внимательно. Модель
+копирует закономерности, а не оценивает их качество. Подмешивай обычный
+разговор, чтобы не словить catastrophic forgetting. Меняй формулировки
+инструкций — так модель становится устойчивее. Дели на обучение и
+валидацию, чтобы ловить запоминание.

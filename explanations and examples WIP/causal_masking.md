@@ -1,127 +1,89 @@
-# Causal Masking: No Peeking at the Future
+# Causal masking: в будущее не подглядываем
 
-## What is it
+## Что это
 
-Causal masking is a rule that prevents every word in a sentence
-from seeing the words that come after it. Given a sentence like
-*The cat sat on the mat* the word *cat* can see *The* but not
-*sat*. The word *sat* can see *The* and *cat* but not *on*. Each
-word lives in the dark about what comes next.
+`causal mask` — маска «не подглядывай в будущее». Правило: ни одно слово в предложении не видит слова, которые идут после него. В фразе *The cat sat on the mat* слово *cat* видит *The*, но не *sat*. Слово *sat* видит *The* и *cat*, но не *on*. Каждое слово живёт в темноте насчёт того, что дальше.
 
-Think of it like reading a book one page at a time. You have read
-pages one through five. Page six is face down on the table. You
-are not allowed to peek. You must guess what happens on page six
-using only what you have already read.
+Как читать книгу по одной странице. Ты прочитал страницы с первой по пятую. Шестая лежит рубашкой вверх. Подглядывать нельзя. Что на шестой — угадываешь только по тому, что уже прочитал.
 
-This rule seems restrictive. Why not let the model see everything.
-Because the model's entire job is to predict the next word. If
-the model could see the next word it would not need to predict
-it. It would just copy. That is not learning. That is cheating.
+Правило кажется жёстким. Зачем не дать модели видеть всё. Потому что вся её работа — угадать следующее слово. Если следующее слово уже видно, угадывать не надо. Можно скопировать. Это не обучение. Это шпаргалка.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `attention` — внимание: модель решает, на какие слова смотреть. `softmax` — превращает числа в вероятности, сумма = 1.
 
-The causal mask lives inside the attention layer. Right after the
-attention scores are computed and right before the softmax turns
-them into percentages.
+## Где живёт
+
+Causal mask живёт внутри слоя attention. Сразу после того, как посчитаны оценки attention, и сразу до того, как softmax превратит их в проценты.
 
 ```
-Attention scores → Apply causal mask → Softmax → Attention weights
+Оценки attention → Надеть causal mask → Softmax → Веса attention
 ```
 
-Every attention layer in every transformer block applies the
-causal mask. For a twelve block model the mask is applied twelve
-times for every sentence. Always the same mask. Always the same
-rule. No peeking at the future.
+Каждый слой attention в каждом блоке Transformer надевает эту маску. У модели из двенадцати блоков маска надевается двенадцать раз на каждое предложение. Всегда одна и та же маска. Всегда одно правило. В будущее не смотрим.
 
-## Why we need it
+## Зачем
 
-During training the model sees complete sentences. The input is
-*The cat sat on the mat* all at once. Without the causal mask the
-word *cat* could look at *mat* and say *ah the sentence ends with
-mat so cat must be followed by sat*. The model would learn a
-trivial mapping from full sentences to themselves. It would never
-learn to predict. It would only learn to copy.
+На обучении модель видит целые предложения. Вход — *The cat sat on the mat* целиком, сразу. Без causal mask слово *cat* могло бы глянуть на *mat* и сказать: *ага, фраза кончается на mat, значит после cat идёт sat*. Модель выучила бы тупую карту «полное предложение → оно же само». Предсказывать не научилась бы. Только копировать.
 
-With the causal mask the model is forced to earn its predictions.
-At position two it sees *The* and *cat* and must guess *sat*. At
-position three it sees *The cat* and *sat* and must guess *on*.
-The model cannot look ahead for hints. Every prediction is made
-using only the information available at that point in the
-sentence. This is exactly how text generation works in the real
-world. You only know what came before. You never know what comes
-next.
+С маской модель зарабатывает каждое предсказание. На позиции два она видит *The* и *cat* и должна угадать *sat*. На позиции три видит *The cat* и *sat* и должна угадать *on*. Вперёд за подсказкой не сходить. Каждое предсказание — только из того, что уже есть в этой точке предложения. Ровно так устроена генерация текста в жизни. Ты знаешь только то, что уже написано. Что дальше — никогда.
 
-## When was it invented
+## Когда придумали
 
-The causal mask was introduced alongside the transformer itself
-in the 2017 paper Attention Is All You Need. It was not an
-afterthought. It was a design requirement. The authors knew that
-language models must be trained autoregressively meaning one word
-at a time from left to right. The causal mask enforces this
-constraint during training so the model behaves correctly during
-generation.
+Causal mask появился вместе с самим Transformer в статье 2017 года Attention Is All You Need. Это не доделка потом. Это требование с чертежа. Авторы знали: языковые модели надо учить авторегрессивно — одно слово за раз, слева направо. Маска держит это правило на обучении, чтобы на генерации модель вела себя честно.
 
-## How it works step by step
+## Как это работает, шаг за шагом
 
-### The attention matrix without a mask
+### Матрица attention без маски
 
-For a three word sentence *I love dogs* the model computes an
-attention score between every pair of words. Every word can see
-every other word.
+Для трёх слов *I love dogs* модель считает оценку attention между каждой парой. Каждое слово видит каждое.
 
 ```
-Attention scores (no mask):
+Оценки attention (без маски):
 
            I       love    dogs
-I         0.42    0.15    0.08     ← I can see love and dogs
-love      0.33    0.51    0.22     ← love can see I and dogs
-dogs      0.19    0.28    0.44     ← dogs can see I and love
+I         0.42    0.15    0.08     ← I видит love и dogs
+love      0.33    0.51    0.22     ← love видит I и dogs
+dogs      0.19    0.28    0.44     ← dogs видит I и love
 ```
 
-This is a fully connected matrix. Every pair of words has a score.
-The model can use information from anywhere in the sentence.
+Это полностью связная матрица. У каждой пары есть оценка. Модель может брать информацию откуда угодно в предложении.
 
-### The attention matrix with a causal mask
+### Матрица attention с causal mask
 
-After applying the mask future positions are set to negative
-infinity. After softmax negative infinity becomes exactly zero.
-Those connections are severed.
+После маски будущие позиции становятся минус бесконечностью. После softmax минус бесконечность становится ровно нулём. Связи перерезаны.
 
 ```
-Attention scores (with mask):
+Оценки attention (с маской):
 
            I       love    dogs
-I         0.42    -inf    -inf      ← I can only see itself
-love      0.33    0.51    -inf      ← love can see I and itself
-dogs      0.19    0.28    0.44      ← dogs can see all three
+I         0.42    -inf    -inf      ← I видит только себя
+love      0.33    0.51    -inf      ← love видит I и себя
+dogs      0.19    0.28    0.44      ← dogs видит все три
 ```
 
-After softmax these scores become weights:
+После softmax эти оценки становятся весами:
 
 ```
-Attention weights (after softmax):
+Веса attention (после softmax):
 
            I       love    dogs
-I         1.00    0.00    0.00      ← 100% on itself
-love      0.46    0.54    0.00      ← split between I and itself
-dogs      0.27    0.30    0.43      ← split among all three
+I         1.00    0.00    0.00      ← 100% на себе
+love      0.46    0.54    0.00      ← делит между I и собой
+dogs      0.27    0.30    0.43      ← делит между всеми тремя
 ```
 
-The upper right triangle is all zeros. This is the characteristic
-pattern of a causal mask. It is a lower triangular matrix.
+Правый верхний треугольник — сплошные нули. Это характерный рисунок causal mask. Нижняя треугольная матрица.
 
-### The rule in one line
+### Правило в одну строку
 
 ```
-Token at position p can only attend to tokens at positions
-0 through p. Token at position p cannot attend to any token
-at position p+1 or beyond.
+Токен на позиции p смотрит только на токены
+с 0 по p. Токен на позиции p не смотрит
+ни на какой токен с позиции p+1 и дальше.
 ```
 
-## How we implement it
+## Как это пишут
 
-Creating a causal mask is surprisingly simple. PyTorch has a
-function called tril that returns the lower triangle of a matrix.
+Собрать causal mask неожиданно просто. В PyTorch есть `tril`: нижний треугольник матрицы.
 
 ```python
 import torch
@@ -131,78 +93,47 @@ mask = torch.tril(torch.ones(seq_len, seq_len))
 
 print(mask)
 
-# Output:
+# Выход:
 # tensor([[1., 0., 0., 0.],
 #         [1., 1., 0., 0.],
 #         [1., 1., 1., 0.],
 #         [1., 1., 1., 1.]])
 ```
 
-That is the entire mask. Four lines of ones and zeros. Ones mean
-visible. Zeros mean hidden.
+Вся маска. Четыре строки единиц и нулей. Единица — видно. Ноль — спрятано.
 
-In the actual attention code we use this mask like so:
+В настоящем коде attention маска надевается так:
 
 ```python
 def create_causal_mask(seq_len, device):
     mask = torch.tril(torch.ones(seq_len, seq_len, device=device))
     return mask.view(1, 1, seq_len, seq_len)
 
-# Inside attention forward:
+# Внутри forward attention:
 if mask is not None:
     attn_scores = attn_scores.masked_fill(mask == 0, float('-inf'))
 ```
 
-The `masked_fill` operation puts negative infinity wherever the
-mask has a zero. After softmax `e^(-inf)` is zero and those
-positions contribute nothing to the final output.
+`masked_fill` ставит минус бесконечность туда, где в маске ноль. После softmax `e^(-inf)` — ноль, эти позиции в итоговый выход ничего не кладут.
 
-## What happens during generation
+## Что происходит на генерации
 
-During training the causal mask prevents cheating. During text
-generation the causal mask is still there but it does less work.
+На обучении маска не даёт списывать. На генерации текста маска всё ещё на месте, но работы у неё меньше.
 
-When generating text we start with a prompt like *Once upon a*.
-The model processes these three tokens using the causal mask.
-Token two can see token zero and token one. Token one can see
-only token zero. Normal.
+Генерируем. Старт — промпт вроде *Once upon a*. Модель гоняет эти три токена под causal mask. Токен два видит токен ноль и токен один. Токен один видит только токен ноль. Как обычно.
 
-Then the model predicts the next token. Let us say it predicts
-*time*. We append *time* to the sequence making it *Once upon a
-time*. Now we run the model again on these four tokens. The
-causal mask still applies. The new token *time* can see *Once*
-and *upon* and *a* but it cannot see the next token because the
-next token does not exist yet.
+Потом модель угадывает следующий токен. Пусть угадала *time*. Дописываем *time*: получается *Once upon a time*. Снова гоняем модель на этих четырёх токенах. Маска всё ещё работает. Новый токен *time* видит *Once*, *upon* и *a*, но следующий токен увидеть не может — его ещё нет.
 
-The causal mask is built into the architecture. It is not a
-training only feature. It is a fundamental constraint that makes
-autoregressive language models possible. Without it we could
-never generate text token by token because the model would keep
-trying to peek at words that have not been written yet.
+Causal mask вшит в архитектуру. Это не фича «только на обучении». Это фундаментальное ограничение, без которого авторегрессивные языковые модели не живут. Без маски нельзя писать текст токен за токеном: модель всё время пыталась бы подглядеть слова, которых ещё нет.
 
-## What happens without the causal mask
+## Что будет без маски
 
-If we removed the causal mask during training the model would
-learn to cheat. Its training loss would be extremely low because
-it can always see the answer. But during generation when future
-tokens do not exist yet the model would be completely lost. It
-would not know how to predict the unknown. Its output would be
-gibberish.
+Снять causal mask на обучении — модель научится списывать. Лосс на обучении будет подозрительно низкий: ответ всегда виден. А на генерации, когда будущих токенов ещё нет, модель потеряется. Неизвестное угадывать не умеет. На выходе каша.
 
-This is a common failure mode for beginners who build their first
-transformer. The training loss looks fantastic. The generated
-text is nonsense. The causal mask was omitted.
+Классическая ловушка, когда собираешь первый Transformer. Лосс на обучении красивый. Сгенерированный текст — ерунда. Маску забыли.
 
-## What you need to remember
+## Что запомнить
 
-The causal mask makes attention a one way street. Words can look
-back but never forward. This forces the model to predict each
-token using only the tokens that came before it. This is exactly
-how text generation works. You write one word at a time. You
-never know what comes next until you write it.
+Causal mask делает attention улицей с односторонним движением. Слова смотрят назад, никогда вперёд. Модель вынуждена угадывать каждый токен только по тем, что уже были. Ровно так пишется текст. Одно слово за раз. Что дальше — узнаёшь, только когда сам написал.
 
-The mask is a lower triangular matrix of ones and zeros. Zeros
-become negative infinity in the attention scores. Negative
-infinity becomes zero after softmax. The connections to future
-words are severed. Only the past remains. This simple rule is
-what separates a language model from a text copier.
+Маска — нижний треугольник из единиц и нулей. Нули в оценках attention становятся минус бесконечностью. Минус бесконечность после softmax становится нулём. Связи с будущими словами перерезаны. Осталось только прошлое. Это простое правило отделяет языковую модель от копировального аппарата.

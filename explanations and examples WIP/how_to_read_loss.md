@@ -1,27 +1,26 @@
-# How to Read a Loss Curve
+# Как читать кривую loss
 
-## The short answer
+## Коротко
 
-A loss curve is the single most important diagnostic for training a
-language model. It tells you if the model is learning and if it is
-learning well and if something is broken. A good curve goes down
-smoothly. That is the happy path. Everything else is a problem.
-This guide shows you every common pattern and what to do about it.
+`loss` — лосс, мера ошибки. Кривая loss — главный диагноз обучения
+языковой модели. Она говорит, учится ли модель, учится ли хорошо, и не
+сломалось ли что-то. Хорошая кривая гладко идёт вниз. Это счастливый
+путь. Всё остальное — проблема. Ниже каждый частый рисунок и что с ним
+делать.
 
-## The setup
+## Постановка
 
-You are training a model. Every 100 steps you record the loss. You
-plot the steps on the x axis and the loss on the y axis. You want
-the line to go down. But the shape of the line matters more than the
-direction. Two training runs can both have decreasing loss but one
-is doomed and the other is thriving.
+Ты учишь модель. Каждые 100 шагов записываешь loss. По горизонтали —
+шаги, по вертикали — loss. Хочешь, чтобы линия шла вниз. Но форма линии
+важнее направления. Два прогона могут оба снижать loss: один уже мёртв,
+второй живой.
 
-All the examples below use starting loss around 10.8 which is the
-loss of a random model predicting uniformly over GPT-2's 50257
-token vocabulary. Loss equals negative log of one divided by 50257
-which is approximately ln(50257) which is approximately 10.82.
+Во всех примерах старт loss около 10.8 — это loss случайной модели,
+которая равномерно угадывает по словарю GPT-2 на 50257 токенов. Loss
+равен минус логарифму единицы на 50257, то есть примерно ln(50257), то
+есть примерно 10.82.
 
-## Pattern 1: The good curve
+## Рисунок 1: хорошая кривая
 
 ```
 Loss
@@ -36,29 +35,27 @@ Loss
   3.0 |                ************
       +-----+-----+-----+-----+-----+-----+
       0    5k   10k   15k   20k   25k   30k
-                    Steps
+                    Шаги
 ```
 
-The loss starts around 10.8. It drops quickly in the first few
-thousand steps. The drop slows as training continues. The curve is
-smooth. No spikes. No plateaus. This is what successful training
-looks like.
+Loss стартует около 10.8. В первые несколько тысяч шагов быстро падает.
+Дальше спуск замедляется. Кривая гладкая. Без всплесков. Без плато. Так
+выглядит удачное обучение.
 
-The early rapid drop is the model learning basic patterns. Capital
-letters start sentences. Periods end them. Common words appear in
-predictable positions. These patterns are easy to learn because
-they are consistent. The loss drops fast.
+Ранний быстрый спуск — модель учит простые закономерности. Предложения
+начинаются с заглавной. Точка их заканчивает. Частые слова стоят в
+предсказуемых местах. Это легко: закономерности устойчивые. Loss падает
+быстро.
 
-The later slow descent is the model learning subtle patterns.
-Subject verb agreement. Pronoun resolution. The difference between
-affect and effect. These patterns are harder because they depend
-on long range context and nuanced meaning.
+Поздний медленный спуск — модель учит тонкости. Согласование подлежащего
+и сказуемого. Куда относится местоимение. Разница между affect и
+effect. Это труднее: нужен дальний контекст и нюансы смысла.
 
-The curve never plateaus completely because the model always has
-something more to learn. There is always a slightly better set of
-weights that predicts the next word a tiny bit more accurately.
+Кривая никогда не выходит в полное плато: модели всегда есть чему ещё
+учиться. Всегда найдётся чуть лучший набор весов, который угадает
+следующее слово чуть точнее.
 
-## Pattern 2: The flat line
+## Рисунок 2: плоская линия
 
 ```
 Loss
@@ -73,27 +70,26 @@ Loss
       0    5k   10k   15k   20k   25k   30k
 ```
 
-The loss never moves. It stays at 10.8 forever. The model is not
-learning at all. This is almost always a bug.
+Loss не двигается. Вечно 10.8. Модель вообще не учится. Почти всегда
+это баг.
 
-Possible causes in order of likelihood.
+Причины по убыванию вероятности.
 
-The learning rate is zero or the optimizer is not stepping. Check
-that `optimizer.step()` is called. Check that `optimizer.zero_grad()`
-is called AFTER step not before.
+Learning rate ноль или оптимизатор не шагает. Проверь, что вызывается
+`optimizer.step()`. Проверь, что `optimizer.zero_grad()` вызывается
+ПОСЛЕ step, а не до.
 
-The gradients are zero. A bug in the loss computation. Check that
-the logits and targets are correctly aligned. The logits should be
-for predicting the next token. The targets should be the actual
-next tokens.
+Градиенты ноль. Баг в счёте loss. Проверь, что logits и цели выровнены
+правильно. Logits должны предсказывать следующий токен. Цели — это
+настоящие следующие токены.
 
-The model weights are not updating. Check `weight.grad` after
-`loss.backward()`. It should be non-zero for at least some weights.
+Веса модели не обновляются. После `loss.backward()` посмотри
+`weight.grad`. Хотя бы у части весов он должен быть не ноль.
 
-The data is broken. Maybe input and target are identical. Maybe all
-targets are the same token. Print a few batches and inspect them.
+Данные сломаны. Может, вход и цель одинаковые. Может, все цели — один
+и тот же токен. Распечатай несколько batch и посмотри глазами.
 
-## Pattern 3: Loss spikes
+## Рисунок 3: всплески loss
 
 ```
 Loss
@@ -109,29 +105,29 @@ Loss
       +-----+-----+-----+-----+-----+-----+
       0    5k   10k   15k   20k   25k   30k
                     ↑
-                   spike
+                  всплеск
 ```
 
-The loss was decreasing nicely. Then it jumped up by a factor of
-two or three. The model is still learning but something bad happened.
+Loss красиво падал. Потом подскочил в два–три раза. Модель ещё учится,
+но случилось что-то плохое.
 
-Cause: gradient explosion. A rare batch of training data contained
-an unusual pattern. The gradients became very large. The weights took
-a large step in a bad direction.
+Причина: взрыв градиента. Редкий batch с необычной закономерностью.
+Градиенты стали очень большими. Веса шагнули далеко в плохую сторону.
 
-Fix: add gradient clipping. `torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`. Call this after `loss.backward()` and before `optimizer.step()`. Our training code already does this.
+Лечение: поставь обрезку градиента.
+`torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)`.
+Вызывай после `loss.backward()` и до `optimizer.step()`. В нашем коде
+обучения это уже есть.
 
-If clipping is already in place the max norm might be too high. Try
-reducing from 1.0 to 0.5. If the spikes persist lower the learning
-rate.
+Если обрезка уже стоит, max norm может быть слишком высоким. Попробуй
+снизить с 1.0 до 0.5. Всплески не уходят — снизь learning rate.
 
-A single spike is not fatal. The model usually recovers. But repeated
-spikes are a sign that something is systematically wrong. The data
-might contain corrupted examples. The learning rate might be too
-high. The architecture might have a bug in how it handles certain
-sequence lengths.
+Один всплеск не смертелен. Модель обычно откатывается. Повторяющиеся
+всплески значат: что-то системно не так. В данных могут быть битые
+примеры. Learning rate может быть слишком высоким. В архитектуре может
+быть баг на некоторых длинах последовательности.
 
-## Pattern 4: The plateau
+## Рисунок 4: плато
 
 ```
 Loss
@@ -147,59 +143,57 @@ Loss
       +-----+-----+-----+-----+-----+-----+
       0    5k   10k   15k   20k   25k   30k
                ↑
-          plateau starts
+          началось плато
 ```
 
-The loss drops to around 6.5 and then stops. No matter how many more
-steps you train the loss refuses to go lower. The model has hit a
-wall.
+Loss падает примерно до 6.5 и стопорится. Сколько ни учи — ниже не
+идёт. Модель упёрлась в стену.
 
-This is called a learning rate plateau. The learning rate is too low
-for the model to escape its current region of weight space. The
-gradients are too small to move the model to a better configuration.
+Это плато learning rate. Learning rate слишком маленький, чтобы выйти
+из текущей области пространства весов. Градиенты слишком слабые, чтобы
+сдвинуть модель в лучшую конфигурацию.
 
-Fix: increase the learning rate. If you are using the cosine schedule
-try increasing the peak learning rate from 3e-4 to 1e-3. If you are
-already at the minimum of the schedule restart with a higher peak.
+Лечение: подними learning rate. Если стоит cosine schedule, попробуй
+поднять пиковый learning rate с 3e-4 до 1e-3. Если уже на минимуме
+расписания — перезапусти с более высоким пиком.
 
-Alternative cause: the model capacity is exhausted. A model with 17
-million parameters trained on 100 megabytes of text can only capture
-so much. The loss cannot go below a certain floor determined by the
-model size and data complexity. To push lower you need a bigger model
-or more data or both.
+Другая причина: ёмкость модели кончилась. Модель на 17 миллионов
+параметров, выученная на 100 мегабайтах текста, столько и вытянет. Loss
+не уйдёт ниже пола, который задают размер модели и сложность данных.
+Ниже — нужна модель побольше, или данных побольше, или и то и другое.
 
-## Pattern 5: Training loss goes down but validation loss goes up
+## Рисунок 5: training loss падает, validation loss растёт
 
 ```
 Loss
  10.8 |*
-  9.0 | *    Training (solid)
+  9.0 | *    Training (сплошная)
   7.0 |  *         *
       |   *       * *
   5.0 |    *     *   *
       |     *   *     *
-  3.0 |      ***       ************* Validation (dashed)
+  3.0 |      ***       ************* Validation (пунктир)
       |        *                     **************
   1.0 |         *****                               ******
       +-----+-----+-----+-----+-----+-----+-----+-----+
       0    5k   10k   15k   20k   25k   30k   35k   40k
                    ↑
-              overfitting starts
+          начинается overfitting
 ```
 
-The training loss keeps decreasing. The validation loss was decreasing
-too but then it started going up. The model is overfitting. It is
-memorizing the training data instead of learning general patterns.
+Training loss всё падает. Validation loss тоже падал, потом пошёл вверх.
+Это `overfitting` — переобучение. Модель зубри́т обучающие данные вместо
+того, чтобы учить общие закономерности.
 
-Fix: stop training at the point where validation loss starts rising.
-This is called early stopping. You do not need to fix the model. You
-just need to stop before it overfits.
+Лечение: останови обучение в точке, где validation loss начал расти.
+Это early stopping — ранняя остановка. Модель чинить не надо. Надо
+просто остановиться до overfitting.
 
-Prevention: increase dropout from 0.1 to 0.2 or 0.3. Increase weight
-decay from 0.1 to 0.2. Use a larger and more diverse training dataset.
-The model cannot memorize data it has not seen enough times.
+Профилактика: подними dropout с 0.1 до 0.2 или 0.3. Подними weight
+decay с 0.1 до 0.2. Возьми больший и более разнообразный обучающий
+датасет. Модель не зазубри́т данные, которые видела недостаточно раз.
 
-## Pattern 6: Loss goes negative or NaN
+## Рисунок 6: loss уходит в минус или в NaN
 
 ```
 Loss
@@ -218,25 +212,25 @@ Loss
   NaN  NaN  NaN  NaN  NaN  NaN  NaN
 ```
 
-The loss was decreasing. Then it went to zero. Then it became NaN.
-Training is dead. The model is producing infinities or NaN values.
+Loss падал. Потом стал нулём. Потом стал NaN. Обучение мертво. Модель
+выдаёт бесконечности или NaN.
 
-Cause: numerical overflow. The logits or the loss computation produced
-numbers too large for bfloat16 or float32 to represent. This happens
-when the learning rate is too high and the weights blow up.
+Причина: численное переполнение. Logits или счёт loss выдали числа
+слишком большие для bfloat16 или float32. Так бывает, когда learning
+rate слишком высокий и веса взрываются.
 
-Fix: lower the learning rate dramatically. Add gradient clipping.
-Check that you are dividing by `sqrt(head_dim)` in the attention
-scores. Without this division the scores can become large enough that
-`exp(score)` overflows bfloat16. Check that your loss computation is
-correct. Cross entropy with logits of 1000 and targets produces NaN.
+Лечение: резко снизь learning rate. Поставь обрезку градиента. Проверь,
+что в scores attention делишь на `sqrt(head_dim)`. Без этого деления
+scores могут стать такими большими, что `exp(score)` переполнит
+bfloat16. Проверь, что loss считается правильно. Cross-entropy с logits
+равными 1000 и целями даёт NaN.
 
-If using mixed precision check that the autocast context is set up
-correctly. Some operations like softmax and layer norm should stay
-in float32 for numerical stability. Autocast handles this but only
-if the backend supports it.
+Если стоит mixed precision, проверь, что контекст autocast собран
+правильно. Некоторые операции вроде softmax и layer norm лучше держать
+в float32 ради численной устойчивости. Autocast это делает, но только
+если бэкенд умеет.
 
-## Pattern 7: The step function
+## Рисунок 7: ступеньки
 
 ```
 Loss
@@ -253,20 +247,18 @@ Loss
       0    5k   10k   15k   20k   25k   30k
 ```
 
-The loss drops suddenly at regular intervals. The drops coincide with
-learning rate changes. The learning rate was reduced by a factor of
-10 and the loss jumped down.
+Loss резко падает через равные промежутки. Падения совпадают со сменой
+learning rate. Learning rate урезали в 10 раз — loss скакнул вниз.
 
-Cause: step decay learning rate schedule. Some training setups use
-this intentionally. But the sudden drops can disturb the model's
-momentum. The model took a while to adapt to the old learning rate
-and now the rate changed abruptly.
+Причина: расписание step decay. Иногда так делают специально. Но резкие
+падения дёргают импульс модели. Модель только привыкла к старому
+learning rate — и шаг внезапно сменился.
 
-Preference: use cosine decay instead of step decay. Cosine decay is
-smooth. The model adapts continuously. No sudden jumps. Our training
-code uses cosine warmup with cosine decay. No step changes.
+Лучше: cosine decay вместо step decay. Cosine decay гладкий. Модель
+привыкает непрерывно. Скачков нет. Наш код обучения берёт cosine warmup
+с cosine decay. Ступеней нет.
 
-## Pattern 8: The sawtooth
+## Рисунок 8: пила
 
 ```
 Loss
@@ -283,35 +275,31 @@ Loss
       0    5k   10k   15k   20k   25k
 ```
 
-The loss bounces up and down every few steps. The overall trend is
-downward but the noise is high.
+Loss скачет вверх-вниз каждые несколько шагов. Общий тренд вниз, но шум
+сильный.
 
-Cause: batch size is too small. Each batch is too small to be
-representative of the overall data distribution. Some batches are
-easy and produce low loss. Others are hard and produce high loss.
-The model overreacts to each batch.
+Причина: batch слишком маленький. Каждый batch плохо представляет общее
+распределение данных. Одни batch лёгкие и дают низкий loss. Другие
+тяжёлые и дают высокий. Модель слишком остро реагирует на каждый.
 
-Fix: increase the batch size or use gradient accumulation to simulate
-a larger batch. Our training code uses gradient accumulation with
-`grad_accum_steps=2`. Try increasing to 4 or 8. The effective batch
-size increases without using more GPU memory.
+Лечение: увеличь batch или поставь gradient accumulation, чтобы
+имитировать больший batch. В нашем коде обучения gradient accumulation
+с `grad_accum_steps=2`. Попробуй 4 или 8. Эффективный размер batch
+растёт, память GPU не растёт.
 
-The sawtooth is not necessarily a problem. Even with a good batch
-size some noise is normal. The model learns the average gradient
-direction over many batches. Individual batches can be noisy as long
-as the average is correct.
+Пила не обязательно беда. Даже при нормальном batch какой-то шум
+нормален. Модель учит среднее направление градиента по многим batch.
+Отдельные batch могут шуметь, пока среднее верное.
 
-## What you need to remember
+## Что запомнить
 
-A good loss curve is smooth and decreasing with a steep early drop
-and a gradual later descent. No spikes. No plateaus. No NaN.
+Хорошая кривая loss гладкая и падающая: крутой спуск в начале, потом
+пологий. Без всплесков. Без плато. Без NaN.
 
-If your curve does not look like Pattern 1 something is wrong. The
-most common fixes are gradient clipping and learning rate adjustment
-and batch size increases and dropout increases. Try them in that
-order.
+Кривая не похожа на рисунок 1 — что-то не так. Чаще всего лечат обрезкой
+градиента, подкруткой learning rate, увеличением batch и увеличением
+dropout. Пробуй в этом порядке.
 
-Always save your loss values during training. A loss curve is a
-debugging tool. Without it you are training blind. With it you can
-diagnose most training problems in seconds by matching the pattern
-to one of the eight patterns above.
+Всегда сохраняй значения loss во время обучения. Кривая loss — инструмент
+отладки. Без неё учишь вслепую. С ней большинство проблем обучения
+диагностируются за секунды: совпал рисунок с одним из восьми выше.

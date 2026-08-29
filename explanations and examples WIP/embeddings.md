@@ -1,66 +1,44 @@
-# Embeddings: Giving Numbers Meaning
+# Embeddings: числам даём смысл
 
-## What is it
+## Что это
 
-An embedding is a list of numbers that captures the meaning of
-a word.
+`embedding` — эмбеддинг, вектор смысла токена. Список чисел, в котором лежит смысл слова.
 
-After tokenization every word is just a number. *Cat* is 9246.
-*Dog* is 4821. These numbers are just labels. The number 9246
-means nothing by itself. The model cannot learn from a number
-like 9246 because 9246 is not closer to 4821 than it is to 279.
-They are just arbitrary IDs.
+После токенизации каждое слово — просто номер. *Cat* это 9246. *Dog* это 4821. Эти номера — ярлыки. Само по себе 9246 ничего не значит. Модель не может учиться на числе 9246: оно не ближе к 4821, чем к 279. Просто произвольные ID.
 
-An embedding turns that number into a vector. A vector is just
-a list of decimal numbers. For GPT-2 each word becomes a list of
-768 numbers. These numbers are not arbitrary. Words with similar
-meanings get similar lists. Words with different meanings get
-different lists.
+`token` — токен, кусок текста, с которым работает модель. Эмбеддинг превращает этот номер в вектор. Вектор — список десятичных чисел. У GPT-2 каждое слово становится списком из 768 чисел. Числа уже не произвольные. Слова с похожим смыслом получают похожие списки. Слова с разным смыслом — разные.
 
 ```
-Token ID 9246 ("cat") → [0.023, -0.451, 0.789, ..., -0.102]  (768 numbers)
-Token ID 4821 ("dog")  → [0.019, -0.443, 0.795, ..., -0.098]  (very similar!)
-Token ID 279  ("the")  → [0.891, 0.112, -0.334, ..., 0.567]   (very different!)
+ID токена 9246 ("cat") → [0.023, -0.451, 0.789, ..., -0.102]  (768 чисел)
+ID токена 4821 ("dog")  → [0.019, -0.443, 0.795, ..., -0.098]  (очень похоже!)
+ID токена 279  ("the")  → [0.891, 0.112, -0.334, ..., 0.567]   (совсем другое!)
 ```
 
-The key idea is that *cat* and *dog* are near each other in this
-number space because they are both animals. *The* is far away
-because it is a function word with a completely different role.
+Главная мысль: *cat* и *dog* рядом в этом числовом пространстве, потому что оба животные. *The* далеко, потому что это служебное слово с совсем другой ролью.
 
-## Where is it used
+`attention` — внимание: модель решает, на какие слова смотреть. `weight tying` — общие веса эмбеддинга и выхода.
 
-The embedding layer sits right after the tokenizer and right
-before the attention layers. It is the bridge between the
-tokenizer's integer output and the transformer's floating point
-input.
+## Где живёт
+
+Слой эмбеддинга стоит сразу после токенизатора и сразу перед слоями attention. Мост между целыми числами токенизатора и вещественным входом Transformer.
 
 ```
-Raw text: "The cat"
+Сырой текст: "The cat"
     ↓
-Tokenizer: [1169, 3797]
+Токенизатор: [1169, 3797]
     ↓
-Embedding layer: two vectors of 768 numbers each
+Слой эмбеддинга: два вектора по 768 чисел
     ↓
-Transformer blocks
+Блоки Transformer
 ```
 
-Every modern language model has an embedding layer. It is the
-very first learned component in the entire pipeline.
+У каждой современной языковой модели есть слой эмбеддинга. Это самая первая выучиваемая деталь во всей трубе.
 
-## Why we need it
+## Зачем
 
-Without embeddings the model would be trying to do math on token
-IDs. Imagine adding two words together. The token for *king* is
-9246. The token for *queen* is 9247. If we added them we would get
-18493. That number means nothing. It does not correspond to a
-meaningful word. The model cannot learn from token IDs.
+Без эмбеддингов модель пыталась бы считать на ID токенов. Представь: сложить два слова. Токен *king* это 9246. Токен *queen* это 9247. Сложили — 18493. Это число ничего не значит. Оно не указывает на осмысленное слово. С ID токенов модель не учится.
 
-With embeddings the model works with continuous vectors. The
-vector for *king* is something like [0.3, -0.5, 0.8, ...]. The
-vector for *queen* is [0.2, -0.6, 0.7, ...]. These are close but
-not identical. The model can compute *king* minus *man* plus
-*woman* and get something very close to the vector for *queen*.
-This is called the embedding arithmetic property.
+С эмбеддингами модель работает с непрерывными векторами. Вектор *king* вроде [0.3, −0.5, 0.8, ...]. Вектор *queen* вроде [0.2, −0.6, 0.7, ...]. Близко, но не одно и то же. Модель может посчитать *king* минус *man* плюс *woman* и получить что-то очень близкое к вектору *queen*. Это называют арифметикой эмбеддингов.
 
 ```
 embedding(king)  ≈ [0.30, -0.50, 0.80]
@@ -71,93 +49,62 @@ embedding(queen) ≈ [0.27, -0.60, 0.75]
 king - man + woman = [0.27, -0.60, 0.75] ≈ queen!
 ```
 
-This was not programmed by a human. The model discovered that
-changing the gender of a word is like moving in a straight line
-through the embedding space. It learned this entirely from
-reading millions of sentences where *king* and *queen* appeared
-in similar contexts but with different pronouns.
+Это никто руками не программировал. Модель сама нашла: сменить пол слова — как пройти по прямой через пространство эмбеддингов. Выучила это, читая миллионы предложений, где *king* и *queen* стоят в похожих контекстах, но с разными местоимениями.
 
-## When was it invented
+## Когда придумали
 
-The idea of word embeddings is old. A technique called Word2Vec
-was published by Google in 2013. It was the first to show that
-word vectors could capture meaning relationships. The embedding
-layer in transformers is a direct descendant of Word2Vec. The
-difference is that Word2Vec embeddings were precomputed and
-frozen. Transformer embeddings are learned from scratch during
-training. They adapt to the specific task the model is learning.
+Идея эмбеддингов слов старая. Word2Vec вышел у Google в 2013. Это был первый раз, когда показали: векторы слов ловят смысловые связи. Слой эмбеддинга в Transformer — прямой потомок Word2Vec. Разница: эмбеддинги Word2Vec заранее считали и замораживали. Эмбеддинги Transformer учатся с нуля на обучении. Они подстраиваются под конкретную задачу модели.
 
-## How it works: a giant lookup table
+## Как это работает: гигантская таблица поиска
 
-Think of the embedding layer as a table with 50257 rows. Each row
-has 768 columns. Row zero is the vector for token zero. Row one
-is the vector for token one. Row 3797 is the vector for the word
-*cat*. The forward pass of the embedding layer is just looking up
-rows in this table.
+Слой эмбеддинга — таблица на 50257 строк. В каждой строке 768 столбцов. Строка ноль — вектор токена ноль. Строка один — вектор токена один. Строка 3797 — вектор слова *cat*. Прямой проход слоя эмбеддинга — просто взять строки из этой таблицы.
 
 ```python
-# Given token IDs: [1169, 3797]
-# Look up row 1169 → vector for "The"  (768 numbers)
-# Look up row 3797 → vector for "cat"  (768 numbers)
-# Return both vectors
+# ЧТО: даны ID токенов [1169, 3797]
+# Берём строку 1169 → вектор "The"  (768 чисел)
+# Берём строку 3797 → вектор "cat"  (768 чисел)
+# Возвращаем оба вектора
 ```
 
-That is the entire forward pass of the embedding layer. No
-multiplication. No activation function. Just a table lookup.
+Весь прямой проход слоя эмбеддинга. Без умножения. Без функции активации. Просто поиск в таблице.
 
-### How the table is built
+### Как таблица собирается
 
-The table starts completely random. Every row is filled with
-numbers drawn from a normal distribution with mean 0 and standard
-deviation 0.02. At this point *cat* and *dog* are as close to
-each other as *cat* and *democracy*. Everything is random noise.
+Таблица стартует полностью случайной. Каждая строка заполнена числами из нормального распределения: среднее 0, стандартное отклонение 0.02. На этом этапе *cat* и *dog* так же близки, как *cat* и *democracy*. Всё — случайный шум.
 
-Then training begins. The model reads a sentence like *The cat
-sat on the mat*. It predicts that *mat* should come next. If it
-predicts wrong the loss is high. Backpropagation sends a tiny
-signal back through the entire model including the embedding
-table. That signal says:
+Потом начинается обучение. Модель читает предложение вроде *The cat sat on the mat*. Угадывает, что дальше должно быть *mat*. Угадала неправильно — лосс высокий. Backprop шлёт крошечный сигнал назад через всю модель, включая таблицу эмбеддингов. Сигнал говорит:
 
-"The vector for *cat* should be nudged slightly toward the
-direction that helps predict *mat* next time."
+«Вектор *cat* надо чуть сдвинуть в ту сторону, которая в следующий раз лучше поможет угадать *mat*.»
 
-After millions of training steps the table transforms. Words that
-appear in similar contexts get pushed toward similar positions.
-The vector for *cat* moves close to *dog* and *pet* and *feline*.
-The vector for *car* moves close to *vehicle* and *drive* and
-*road*. The space organizes itself into neighborhoods of meaning.
+После миллионов шагов таблица меняется. Слова, которые живут в похожих контекстах, сдвигаются в похожие места. Вектор *cat* подъезжает к *dog*, *pet*, *feline*. Вектор *car* подъезжает к *vehicle*, *drive*, *road*. Пространство само складывается в районы смысла.
 
-### What the neighborhoods look like
+### Как выглядят эти районы
 
-After training the 768 dimensional space has natural structure.
-Some directions in this space correspond to real world concepts.
+После обучения у 768-мерного пространства есть естественная структура. Некоторые направления в этом пространстве соответствуют понятиям из жизни.
 
 ```
-Direction 1 (dimensions 0 through 63):    Living vs non living
-Direction 2 (dimensions 64 through 127):   Big vs small
-Direction 3 (dimensions 128 through 191):  Positive vs negative
-Direction 4 (dimensions 192 through 255):  Formal vs casual
-... and so on through all 768 dimensions
+Направление 1 (измерения 0–63):     живое против неживого
+Направление 2 (измерения 64–127):   большое против маленького
+Направление 3 (измерения 128–191):  плюс против минуса
+Направление 4 (измерения 192–255):  официальное против разговорного
+... и так через все 768 измерений
 ```
 
-These directions were never programmed. They emerged naturally
-because the model found it useful to organize words this way. When
-the model needs to know if something is alive or not it looks at
-a specific set of dimensions in the embedding vector.
+Эти направления никто не программировал. Они сами вылезли: модели оказалось удобно так раскладывать слова. Когда модели надо понять, живое это или нет, она смотрит на конкретный набор измерений в векторе эмбеддинга.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
 import torch.nn as nn
 
-# Create a tiny embedding table
-vocab_size = 1000   # 1000 unique tokens
-d_model = 4         # 4 dimensional vectors (small for the example)
+# ЧТО: крошечная таблица эмбеддингов
+vocab_size = 1000   # 1000 разных токенов
+d_model = 4         # векторы из 4 измерений (маленькие, чтобы смотреть)
 
 embedding = nn.Embedding(vocab_size, d_model)
 
-# Look up some token IDs
+# ЧТО: берём несколько ID токенов
 token_ids = torch.tensor([[12, 45, 678]])
 vectors = embedding(token_ids)
 
@@ -168,13 +115,12 @@ print("Vector for token 12:", vectors[0, 0].tolist())
 print("Vector for token 45:", vectors[0, 1].tolist())
 print("Vector for token 678:", vectors[0, 2].tolist())
 print()
-print("Each token ID became a", d_model, "dimensional vector.")
-print("Right now the values are random. After training they will")
-print("capture meaning. Words with similar meanings will have")
-print("similar vectors.")
+print("Каждый ID токена стал вектором из", d_model, "измерений.")
+print("Сейчас числа случайные. После обучения в них будет смысл.")
+print("Слова с похожим смыслом получат похожие векторы.")
 ```
 
-Running this code you will see something like:
+Если запустишь, увидишь примерно такое:
 
 ```
 Token IDs: tensor([[ 12,  45, 678]])
@@ -185,51 +131,29 @@ Vector for token 45:  [-1.231, 0.789, 0.023, -0.441]
 Vector for token 678: [0.892, -0.334, 0.671, -0.128]
 ```
 
-These vectors are random right now. They have no meaning. After
-training on billions of sentences token 12 and token 45 will be
-near each other if they appear in similar contexts or far apart
-if they do not.
+Сейчас эти векторы случайные. Смысла нет. После обучения на миллиардах предложений токен 12 и токен 45 окажутся рядом, если живут в похожих контекстах, или далеко, если нет.
 
-## The size of the embedding table
+## Размер таблицы эмбеддингов
 
-The embedding table is often the largest component in the model
-in terms of parameter count.
+Таблица эмбеддингов часто самый большой кусок модели по числу параметров.
 
 ```
-GPT-2 Small:  50257 words × 768 dims  = 38.6 million numbers
-GPT-3:        50257 words × 12288 dims = 617 million numbers
+GPT-2 Small:  50257 слов × 768 изм.   = 38.6 миллионов чисел
+GPT-3:        50257 слов × 12288 изм. = 617 миллионов чисел
 ```
 
-This is why weight tying is important. The output layer also needs
-a matrix of the same size to project back from hidden states to
-vocabulary predictions. Instead of storing two giant matrices we
-share one. The embedding table is used for both input and output.
+Поэтому weight tying важен. Выходному слою тоже нужна матрица того же размера: из скрытых состояний обратно в предсказания по словарю. Вместо двух гигантских матриц делим одну. Таблица эмбеддингов работает и на входе, и на выходе.
 
-## Embeddings for punctuation and special characters
+## Эмбеддинги пунктуации и спецсимволов
 
-Every token gets an embedding. Even punctuation and special
-symbols. The period gets an embedding. The comma gets an
-embedding. The end of text marker gets an embedding.
+Эмбеддинг есть у каждого токена. Даже у пунктуации и спецсимволов. У точки — эмбеддинг. У запятой — эмбеддинг. У маркера конца текста — эмбеддинг.
 
-These embeddings are just as important as word embeddings. The
-model learns that the embedding for a period is followed by the
-embedding for a capitalized word. It learns that the embedding
-for a question mark is followed by the embedding for an answer.
-The structure of language lives in these small token embeddings
-as much as it lives in the word embeddings.
+Эти эмбеддинги не менее важны, чем словесные. Модель учит: после эмбеддинга точки часто идёт эмбеддинг слова с заглавной. После эмбеддинга вопросительного знака — эмбеддинг ответа. Структура языка живёт в этих маленьких эмбеддингах токенов не меньше, чем в эмбеддингах слов.
 
-## What you need to remember
+## Что запомнить
 
-An embedding is a list of numbers that represents a word's
-meaning. Words with similar meanings have similar lists. Words
-with different meanings have different lists.
+Эмбеддинг — список чисел, в котором лежит смысл слова. Слова с похожим смыслом имеют похожие списки. Слова с разным смыслом — разные.
 
-The embedding table starts random. Training moves words around
-based on the contexts they appear in. After enough training the
-space organizes itself. King minus man plus woman equals queen.
-This was not programmed. The model discovered it.
+Таблица эмбеддингов стартует случайной. Обучение двигает слова по контекстам, в которых они живут. После достаточного обучения пространство само складывается. King минус man плюс woman равно queen. Это никто не программировал. Модель сама нашла.
 
-The embedding layer is just a lookup table. No math inside. Give
-it a token ID and it returns a vector. That vector is the word's
-coordinates in meaning space. Everything the model knows about a
-word is packed into those 768 numbers.
+Слой эмбеддинга — таблица поиска. Внутри нет математики. Даёшь ID токена — получаешь вектор. Этот вектор — координаты слова в пространстве смысла. Всё, что модель знает про слово, упаковано в эти 768 чисел.

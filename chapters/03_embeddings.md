@@ -1,127 +1,127 @@
-# Chapter 3 — Embeddings: Giving Numbers Meaning
+# Глава 3 — Эмбеддинги: числам даём смысл
 
-## The 5-Year-Old Analogy
+## Аналогия для пятилетки
 
-Imagine each word lives in a **giant apartment building** with 768 floors (dimensions).
+Представь: каждое слово живёт в **гигантском доме** на 768 этажей (измерений).
 
-- **"Cat"** lives on the 3rd floor east, 15th floor north, etc.
-- **"Dog"** lives nearby — similar floors, because they're both animals.
-- **"Car"** lives far away — completely different floors.
+- **«Cat»** живёт на 3-м этаже на восток, на 15-м на север, и так далее.
+- **«Dog»** — рядом: похожие этажи, оба же животные.
+- **«Car»** — далеко, совсем другие этажи.
 
-Every word has a **coordinate** in this building. Words with similar meanings have similar coordinates. That's what an embedding is: **a coordinate for a word in meaning-space.**
+У каждого слова есть **координата** в этом доме. Похожие по смыслу слова живут рядом. Вот что такое `embedding` — эмбеддинг (вектор смысла токена): **координата слова в пространстве смысла.**
 
 ```mermaid
 graph TD
-    subgraph "768-Dimensional Space (simplified to 3D)"
+    subgraph "768-мерное пространство (упростили до 3D)"
         A["cat: (0.2, -0.5, 0.8)"]
         B["dog: (0.3, -0.4, 0.7)"]
         C["car: (-0.7, 0.6, -0.2)"]
     end
-    A -. "close!" .- B
-    A -."far!".-> C
-    B -."far!".-> C
+    A -. "близко!" .- B
+    A -."далеко!".-> C
+    B -."далеко!".-> C
 ```
 
-## The Famous "King - Man + Woman = Queen" Analogy
+## Знаменитая аналогия «King − Man + Woman = Queen»
 
-This is the most famous example of what embeddings can capture:
+Это самый известный пример того, что умеют ловить эмбеддинги:
 
 ```python
-# In a well-trained embedding space:
+# В хорошо обученном пространстве эмбеддингов:
 # embedding("king") - embedding("man") + embedding("woman")
 # ≈ embedding("queen")
 ```
 
-**Why does this work?** "King" has two components in meaning-space:
-- Royalty (shared with "queen", "prince", "throne")
-- Masculinity (shared with "man", "he", "boy")
+**Почему это сходится?** У «king» в пространстве смысла две составляющие:
+- королевская власть (общая с «queen», «prince», «throne»)
+- мужское (общее с «man», «he», «boy»)
 
-Subtracting "man" removes the masculinity component. Adding "woman" adds femininity. Result: a vector that means "royalty + femininity" = "queen."
+Вычитаем «man» — снимаем мужское. Прибавляем «woman» — добавляем женское. На выходе вектор «королевская власть + женское» = «queen».
 
-This isn't programmed — it **emerges naturally** from the math of training. The model learns that changing gender while keeping meaning produces a consistent "direction" in embedding space.
+Это никто не программировал — оно **само вылезает** из математики обучения. Модель замечает: меняешь пол, смысл оставляешь — в пространстве эмбеддингов получается одно и то же «направление».
 
-## How Embeddings Are LEARNED
+## Как эмбеддинги УЧАТСЯ
 
-This is the most important question: "If embeddings start random, how do they become meaningful?"
+Главный вопрос: «Если эмбеддинги стартуют со случайного шума, откуда в них смысл?»
 
-### Step 1: Random Initialization
+### Шаг 1: случайный старт
 
-When we create the model, every embedding row is random noise:
+Когда мы создаём модель, каждая строка эмбеддинга — случайный шум:
 ```
-Token 9246 ("cat"): [0.002, -0.013, 0.007, ..., -0.009]   (768 random numbers)
-Token 6734 ("sat"): [0.015, 0.001, -0.011, ..., 0.004]   (768 random numbers)
+Token 9246 ("cat"): [0.002, -0.013, 0.007, ..., -0.009]   (768 случайных чисел)
+Token 6734 ("sat"): [0.015, 0.001, -0.011, ..., 0.004]   (768 случайных чисел)
 ```
 
-At this point, "cat" and "dog" are **no closer** to each other than "cat" and "the." The model knows nothing.
+`token` — токен, кусок текста, с которым работает модель. На этом этапе «cat» не ближе к «dog», чем к «the». Модель ничего не знает.
 
-### Step 2: Training Signal
+### Шаг 2: сигнал от обучения
 
-During training, the model sees: `"The cat sat on the mat"` and tries to predict the next word.
+На обучении модель видит `"The cat sat on the mat"` и пытается угадать следующее слово.
 
-When it's wrong about "mat" (predicting "dog" instead), the **loss** is high. Backpropagation sends a signal:
-- "The embedding for 'cat' should be updated so it's more predictive of 'mat'"
-- "The embedding for 'mat' should be closer to things that follow 'the'"
+Ошиблась насчёт «mat» (сказала «dog») — **лосс** (loss, ошибка обучения) высокий. Backprop, обратный проход, шлёт сигнал:
+- «Эмбеддинг “cat” надо подвинуть, чтобы он лучше предсказывал “mat”»
+- «Эмбеддинг “mat” должен стать ближе к тому, что бывает после “the”»
 
-### Step 3: Gradient Descent Updates Embeddings
+### Шаг 3: градиентный спуск двигает эмбеддинги
 
 ```python
-# Simplified — what happens to one embedding during one training step:
+# Упрощённо — что происходит с одним эмбеддингом за один шаг обучения:
 
-# Current embedding for token "cat":
+# Текущий эмбеддинг токена "cat":
 cat_embedding = [0.002, -0.013, 0.007, ..., -0.009]
 
-# After seeing "The ___ sat on the mat" (filling in "cat"):
-# The gradient says: "move dimension 5 up by 0.0003, dimension 42 down by 0.0001..."
-cat_embedding = [0.002, -0.012, 0.008, ..., -0.010]  # Tiny update
+# После примера "The ___ sat on the mat" (подставили "cat"):
+# Градиент говорит: «измерение 5 подними на 0.0003, измерение 42 опусти на 0.0001...»
+cat_embedding = [0.002, -0.012, 0.008, ..., -0.010]  # Крошечный апдейт
 
-# After MILLIONS of examples, patterns emerge:
-# - "cat" moves close to "dog", "pet", "feline"
-# - "cat" stays far from "car", "democracy", "photosynthesis"
+# После МИЛЛИОНОВ примеров вылезают закономерности:
+# - "cat" подъезжает к "dog", "pet", "feline"
+# - "cat" держится далеко от "car", "democracy", "photosynthesis"
 ```
 
-### Step 4: After Training — Emergent Structure
+### Шаг 4: после обучения — структура сама
 
-After training on billions of tokens, the 768-dimensional space develops meaningful structure:
+После обучения на миллиардах токенов 768-мерное пространство обрастает смыслом:
 
 ```
-Direction 1 (0-63):   Animacy — alive vs non-alive
-Direction 2 (64-127): Size — big vs small  
-Direction 3 (128-191): Sentiment — positive vs negative
-Direction 4 (192-255): Formality — formal vs casual
+Направление 1 (0-63):    одушевлённость — живое vs неживое
+Направление 2 (64-127):  размер — большое vs маленькое
+Направление 3 (128-191): тональность — плюс vs минус
+Направление 4 (192-255): официальность — формально vs разговорно
 ...
 ```
 
-These "directions" aren't assigned by humans. They emerge from the geometry of language. The model discovers that it's useful to cluster related concepts together because they appear in similar contexts.
+Эти «направления» люди не назначали. Они вырастают из геометрии языка. Модель сама понимает: связанные понятия удобно класть рядом, потому что они встречаются в похожих контекстах.
 
-## A note on scaling
+## Заметка про масштаб
 
-GPT-2 and GPT-3 multiply embeddings by `sqrt(d_model)`. This is needed
-when you ADD positional encodings to embeddings because the two signals
-must have comparable magnitude. Position values from sin/cos are between
--1 and 1 while freshly initialized embeddings are much smaller.
+GPT-2 и GPT-3 умножают эмбеддинги на `sqrt(d_model)` (`d_model` — размерность вектора внутри модели). Это нужно,
+когда ты **складываешь** позиционное кодирование (`positional encoding`) с эмбеддингами: два сигнала
+должны быть одного порядка. Значения sin/cos лежат между
+−1 и 1, а свежеинициализированные эмбеддинги гораздо мельче.
 
-We use RoPE instead. RoPE does not add position information. It rotates
-the query and key vectors. Rotation preserves vector magnitude so there
-is no problem of one signal drowning out the other. Following LLaMA's
-convention we do not apply any scaling to the embeddings in our code.
-The embedding layer just looks up the vector and returns it.
+Мы берём RoPE — Rotary Position Embeddings, поворотные позиционные эмбеддинги. Имя: rotary = поворот, position = позиция слова, embeddings = векторы. RoPE позицию не прибавляет. Он крутит
+векторы query и key (запрос и ключ). Поворот сохраняет длину вектора, поэтому
+один сигнал не забивает другой. Как в LLaMA, в нашем коде эмбеддинги
+ни на что не умножаем.
+Слой эмбеддинга просто достаёт вектор и отдаёт его.
 
 ```python
-embeddings = self.embed(x)           # Values are ~N(0, 0.02) from init
-# No scaling needed with RoPE — LLaMA and Mistral do not scale embeddings
+embeddings = self.embed(x)           # Значения ~N(0, 0.02) после инициализации
+# С RoPE масштабировать не надо — LLaMA и Mistral эмбеддинги не масштабируют
 ```
 
-## What Determines Embedding Quality?
+## От чего зависит качество эмбеддингов?
 
-| Factor | Good Embeddings | Bad Embeddings |
+| Фактор | Хорошие эмбеддинги | Плохие эмбеддинги |
 |---|---|---|
-| Training data volume | 100B+ tokens | 1M tokens |
-| Embedding dimension | 768+ (GPT-2) to 12288 (GPT-3) | 64 or less |
-| Vocabulary size | 50K (balanced) | 5K (too small) or 500K (too sparse) |
-| Training duration | Converged loss | Early stopping |
-| Data diversity | Books, web, code, conversation | Single domain |
+| Объём данных | 100B+ токенов | 1M токенов |
+| Размерность эмбеддинга | 768+ (GPT-2) до 12288 (GPT-3) | 64 и меньше |
+| Размер словаря | 50K (баланс) | 5K (мало) или 500K (слишком дыряво) |
+| Длительность обучения | Лосс сошёлся | Остановились слишком рано |
+| Разнообразие данных | Книги, веб, код, разговоры | Одна узкая тема |
 
-## Embedding Code — Annotated
+## Код эмбеддингов — с комментариями
 
 ```python
 import torch
@@ -131,96 +131,97 @@ import math
 
 class Embedding(nn.Module):
     """
-    WHAT: Converts token IDs into dense vectors (embeddings).
-    WHY: A neural network can't do meaningful math on integer IDs
-         like [9246, 6734]. It needs continuous numbers in vectors.
+    ЧТО: превращает ID токенов в плотные векторы (эмбеддинги).
+    ЗАЧЕМ: нейросеть не умеет осмысленно считать на целых ID
+         вроде [9246, 6734]. Ей нужны непрерывные числа в векторах.
 
-         Think of it as a giant lookup table:
-         Row 9246 -> vector of 768 floats (the "meaning" of "cat")
-         Row 6734 -> vector of 768 floats (the "meaning" of "sat")
+         Думай об этом как о гигантской таблице поиска:
+         Строка 9246 -> вектор из 768 float (смысл "cat")
+         Строка 6734 -> вектор из 768 float (смысл "sat")
 
-         This table is LEARNED. Initially random, backpropagation
-         gradually moves related tokens closer together in the
-         768-dimensional space.
+         Таблица УЧИТСЯ. Сначала шум, потом backprop
+         постепенно сдвигает связанные токены ближе друг к другу
+         в 768-мерном пространстве.
     """
 
     def __init__(self, vocab_size: int, d_model: int):
         """
-        WHAT: Create the embedding table (a learnable matrix).
+        ЧТО: создать таблицу эмбеддингов (обучаемая матрица).
 
         Args:
-            vocab_size: How many unique tokens exist (50,257 for GPT-2)
-            d_model:    Size of each embedding vector.
+            vocab_size: размер словаря, сколько уникальных токенов (50 257 у GPT-2)
+            d_model:    длина каждого вектора эмбеддинга.
 
-        Examples by model scale:
-            GPT-2 small:  vocab=50257, d_model=768   → table is 50257 × 768
-            GPT-2 medium: vocab=50257, d_model=1024  → table is 50257 × 1024
-            GPT-3 small:  vocab=50257, d_model=4096  → table is 50257 × 4096
-            GPT-3 large:  vocab=50257, d_model=12288 → table is 50257 × 12288
+        Примеры по масштабу модели:
+            GPT-2 small:  vocab=50257, d_model=768   → таблица 50257 × 768
+            GPT-2 medium: vocab=50257, d_model=1024  → таблица 50257 × 1024
+            GPT-3 small:  vocab=50257, d_model=4096  → таблица 50257 × 4096
+            GPT-3 large:  vocab=50257, d_model=12288 → таблица 50257 × 12288
 
-        WHY: The embedding dimension determines how much "space"
-             each word has to express its meaning. Bigger d_model =
-             more nuanced meanings can be captured, at the cost of
-             more parameters and slower training.
+        ЗАЧЕМ: размерность эмбеддинга решает, сколько «места»
+             у слова, чтобы выразить смысл. Больше d_model =
+             более тонкие оттенки, но больше параметров
+             и медленнее обучение.
         """
         super().__init__()
 
-        # WHAT: The actual embedding weights — a [vocab_size, d_model] matrix
-        # WHY: nn.Embedding is an optimized lookup table. When you pass
-        #      a tensor of token IDs, it returns the corresponding rows.
-        #      It's backed by a standard weight matrix, so gradients
-        #      flow through it just like any nn.Linear layer.
+        # ЧТО: сами веса эмбеддингов — матрица [vocab_size, d_model]
+        # ЗАЧЕМ: nn.Embedding — оптимизированная таблица поиска. Передаёшь
+        #      тензор ID токенов — получаешь соответствующие строки.
+        #      Под капотом обычная матрица весов, градиенты
+        #      текут так же, как через любой слой nn.Linear.
         #
-        #      Internally, nn.Embedding is essentially:
+        #      Внутри nn.Embedding по сути:
         #      def forward(self, x):
-        #          return self.weight[x]  # index into the weight matrix
+        #          return self.weight[x]  # индекс в матрицу весов
         self.embed = nn.Embedding(vocab_size, d_model)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """
-        WHAT: Look up embeddings for each token ID in the input.
+        ЧТО: достать эмбеддинги для каждого ID токена во входе.
 
-        Input shape:  [batch_size, seq_len]    — each cell is a token ID
-        Output shape: [batch_size, seq_len, d_model] — each cell is a vector
+        Форма входа:  [batch_size, seq_len]    — в каждой ячейке ID токена
+        Форма выхода: [batch_size, seq_len, d_model] — в каждой ячейке вектор
 
-        Example walkthrough:
-            Input:  [[464, 3797]]              # ["The", "cat"]
-            Step 1: Look up row 464 → [768 floats] for "The"
-                    Look up row 3797 → [768 floats] for "cat"
-            Step 2: Scale by sqrt(768) ≈ 27.7
-            Output: [[[v0..v767], [v0..v767]]] # 2 vectors of 768 numbers
+        Проход по примеру:
+            Вход:   [[464, 3797]]              # ["The", "cat"]
+            Шаг 1:  строка 464 → [768 float] для "The"
+                    строка 3797 → [768 float] для "cat"
+            Шаг 2:  умножить на sqrt(768) ≈ 27.7
+            Выход:  [[[v0..v767], [v0..v767]]] # 2 вектора по 768 чисел
 
-        WHY each dimension:
-            batch_size = how many sequences we process at once (parallelism)
-            seq_len    = how many tokens per sequence (context window)
-            d_model    = how rich each token's representation is (expressiveness)
+        ЗАЧЕМ каждое измерение:
+            batch_size = сколько последовательностей сразу (параллельность;
+                         batch — батч, пачка примеров)
+            seq_len    = сколько токенов в последовательности (окно контекста)
+            d_model    = насколько богатый вектор у каждого токена (выразительность)
         """
-        # WHAT: Index into the embedding matrix
-        # WHY: For each token ID, return its row. This is an O(1)
-        #      lookup operation — very fast, even for 50K+ vocabulary.
+        # ЧТО: индекс в матрицу эмбеддингов
+        # ЗАЧЕМ: для каждого ID токена вернуть его строку. Это lookup
+        #      за O(1) — быстро даже на словаре 50K+.
         embeddings = self.embed(x)  # [batch, seq_len, d_model]
 
-        # WHAT: Return embeddings unchanged
-        # WHY: We use RoPE for position encoding. RoPE rotates rather
-        #      than adds, so no scaling is needed. LLaMA and Mistral
-        #      follow this same convention.
+        # ЧТО: вернуть эмбеддинги как есть
+        # ЗАЧЕМ: позицию кодируем RoPE. RoPE крутит, а не складывает,
+        #      поэтому масштабировать не надо. LLaMA и Mistral
+        #      делают так же.
         return embeddings
 ```
 
-## Quick Mind-Test
+## Быстрая проверка в голове
 
-Before moving on, check your understanding:
+Прежде чем идти дальше, проверь себя:
 
-1. **Q:** If "cat" is token 9246, what is the embedding of "cat"?
-   **A:** Whatever row 9246 of the embedding matrix contains. Initially random, after training it's a 768-dimensional vector that captures the "meaning" of "cat."
+1. **В:** «cat» — это токен 9246. Что такое эмбеддинг «cat»?
+   **О:** То, что лежит в строке 9246 матрицы эмбеддингов. Сначала шум, после обучения — 768-мерный вектор, в котором сидит «смысл» слова «cat».
 
-2. **Q:** Why can't we use the raw token IDs (9246, 6734, etc.) directly?
-   **A:** Because 9246 and 6734 are just arbitrary numbers. The model would think 9246 > 6734 (false relationship). Embeddings let the model learn that "cat" (9246) is similar to "dog" (not a nearby ID, but a nearby vector).
+2. **В:** Почему нельзя скормить сырые ID токенов (9246, 6734 и т.д.) как есть?
+   **О:** Потому что 9246 и 6734 — просто произвольные номера. Модель решила бы, что 9246 > 6734 (ложной связи нет). Эмбеддинги дают модели выучить, что «cat» (9246) похож на «dog» (ID рядом не обязаны быть — рядом должны быть векторы).
 
-3. **Q:** Do embeddings capture meaning for punctuation too?
-   **A:** Yes! "." (period), "," (comma), "?" all have embeddings. The model learns that "." is followed by capitalized words, "?" is followed by answers, etc.
+3. **В:** У пунктуации тоже есть эмбеддинги?
+   **О:** Да! «.» (точка), «,» (запятая), «?» — у всех. Модель учится: после «.» часто заглавная буква, после «?» — ответ, и так далее.
 
 ---
 
-**Previous:** [Chapter 2 — Tokenization](02_tokenization.md)
-**Next:** [Chapter 4 — Positional Encoding](04_positional_encoding.md)
+**Назад:** [Глава 2 — Токенизация](02_tokenization.md)
+**Дальше:** [Глава 4 — Позиционное кодирование](04_positional_encoding.md)

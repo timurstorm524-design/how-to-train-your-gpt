@@ -1,74 +1,74 @@
-# Grouped Query Attention and Multi-Query Attention
+# Grouped Query Attention и Multi-Query Attention
 
-## The short answer
+## Коротко
 
-Standard multi-head attention gives every attention head its own Query
-Key and Value. Grouped Query Attention shares Key and Value heads
-across groups of Query heads. One Key and Value pair serves multiple
-Queries. This cuts the KV cache size dramatically during inference.
-The model quality barely drops. Multi-Query Attention takes this to
-the extreme by using a single Key and Value head for all Query heads.
+Обычный multi-head attention даёт каждой голове свои Query, Key и
+Value. `GQA` (Grouped Query Attention) — grouped query attention:
+Key и Value общие на группу Query-голов. Одна пара Key и Value
+обслуживает несколько Query. На inference — генерации — это резко режет
+размер KV cache. Качество почти не падает. `MQA` (Multi-Query
+Attention) — multi-query attention — доводит идею до края: один Key и
+один Value на все Query-головы. `MHA` (Multi-Head Attention) —
+обычный multi-head attention, у каждой головы свои K и V.
 
-## Where this matters
+## Где это важно
 
-Every time the model generates a new token during inference it must
-store the Key and Value vectors for that token in the KV cache. With
-standard multi-head attention the cache stores one K and one V per
-head per layer per token.
+Каждый раз, когда модель на inference пишет новый токен, она кладёт
+векторы Key и Value этого токена в KV cache. В обычном MHA кэш хранит
+один K и один V на голову, на слой, на токен.
 
 ```
-Standard MHA (12 heads):
-  Each new token adds: 12 K vectors + 12 V vectors
-  Cache size for 1000 tokens: 24 × 1000 × head_dim floats
+Обычный MHA (12 голов):
+  Каждый новый токен добавляет: 12 векторов K + 12 векторов V
+  Размер кэша на 1000 токенов: 24 × 1000 × head_dim чисел
 
-GQA (12 Q heads, 4 KV heads):
-  Each new token adds: 4 K vectors + 4 V vectors
-  Cache size for 1000 tokens: 8 × 1000 × head_dim floats
-  Memory savings: 3× smaller cache
+GQA (12 Q-голов, 4 KV-головы):
+  Каждый новый токен добавляет: 4 вектора K + 4 вектора V
+  Размер кэша на 1000 токенов: 8 × 1000 × head_dim чисел
+  Экономия памяти: кэш в 3 раза меньше
 
-MQA (12 Q heads, 1 KV head):
-  Each new token adds: 1 K vector + 1 V vector
-  Cache size for 1000 tokens: 2 × 1000 × head_dim floats
-  Memory savings: 12× smaller cache
+MQA (12 Q-голов, 1 KV-голова):
+  Каждый новый токен добавляет: 1 вектор K + 1 вектор V
+  Размер кэша на 1000 токенов: 2 × 1000 × head_dim чисел
+  Экономия памяти: кэш в 12 раз меньше
 ```
 
-The memory savings are real. For a 70 billion parameter model generating
-4096 tokens the KV cache can be gigabytes. Cutting it by 4x or 8x means
-the difference between fitting in GPU memory and crashing.
+Экономия настоящая. У модели на 70 миллиардов параметров при генерации
+4096 токенов KV cache может занимать гигабайты. Срезать его в 4 или 8
+раз — это разница между «влезло в память GPU» и «упало».
 
-## Why this works
+## Почему это работает
 
-Do we really need twelve separate Key and Value heads. Each head in
-standard MHA has its own perspective on the input. The Query heads
-need this diversity. Different queries look for different patterns.
-Grammar heads look for subject verb agreement. Semantic heads look for
-meaning relationships. Position heads look for word order.
+Точно ли нужны двенадцать отдельных голов Key и Value. В обычном MHA
+у каждой головы свой взгляд на вход. Query-головам это разнообразие
+нужно. Разные query ищут разные закономерности. Грамматические головы
+ищут согласование подлежащего и сказуемого. Смысловые — смысловые
+связи. Позиционные — порядок слов.
 
-But the Keys and Values do not need as much diversity. They represent
-what each token has to offer. A token offers the same fundamental
-information regardless of which Query head is looking at it. The verb
-*sat* offers the same semantic content whether the grammar head or the
-semantic head is querying it. Sharing Keys and Values across heads
-loses little information.
+А Keys и Values столько разнообразия не требуют. Они описывают, что
+токен может дать. Токен даёт одну и ту же базовую информацию, какая бы
+Query-голова на него ни смотрела. Глагол *sat* несёт один и тот же
+смысл и для грамматической головы, и для смысловой. Общие Keys и Values
+почти ничего не теряют.
 
-GQA strikes a balance. A few KV heads provide enough diversity for the
-query heads to find what they need. The optimal ratio is about four to
-eight query heads per KV head. Beyond that the quality drops noticeably.
+GQA держит баланс. Несколько KV-голов дают Query-головам достаточно
+разнообразия. Удачное соотношение — примерно четыре–восемь Query-голов
+на одну KV-голову. Дальше качество уже заметно падает.
 
-## The code change from standard MHA
+## Чем код отличается от обычного MHA
 
-The difference is minimal. Standard MHA projects to 3 × d_model for
-Q K and V. GQA projects to d_model × d_model + 2 × kv_heads × head_dim.
+Разница маленькая. Обычный MHA проецирует в 3 × d_model для Q, K и V.
+GQA проецирует в d_model × d_model + 2 × kv_heads × head_dim.
 
 ```python
-# Standard Multi-Head Attention
+# Обычный Multi-Head Attention
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_model, num_heads):
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
         self.qkv_proj = nn.Linear(d_model, 3 * d_model, bias=False)
-        # Projects to: Q (d_model) + K (d_model) + V (d_model)
-        # All heads get their own Q, K, V
+        # Проекции: Q (d_model) + K (d_model) + V (d_model)
+        # У каждой головы свои Q, K, V
 
 # Grouped Query Attention
 class GroupedQueryAttention(nn.Module):
@@ -77,10 +77,10 @@ class GroupedQueryAttention(nn.Module):
         self.num_kv_heads = num_kv_heads
         self.head_dim = d_model // num_heads
 
-        # Q projection: full size (1 per head)
+        # Проекция Q: полный размер (по одной на голову)
         self.q_proj = nn.Linear(d_model, num_heads * self.head_dim, bias=False)
 
-        # K and V projections: smaller (1 per KV head)
+        # Проекции K и V: меньше (по одной на KV-голову)
         kv_dim = num_kv_heads * self.head_dim
         self.k_proj = nn.Linear(d_model, kv_dim, bias=False)
         self.v_proj = nn.Linear(d_model, kv_dim, bias=False)
@@ -88,20 +88,20 @@ class GroupedQueryAttention(nn.Module):
         self.out_proj = nn.Linear(d_model, d_model, bias=False)
 ```
 
-The key difference: `k_proj` and `v_proj` project to `num_kv_heads × head_dim`
-instead of `num_heads × head_dim`. Fewer KV projections. Less memory.
-Faster inference.
+Главное отличие: `k_proj` и `v_proj` проецируют в `num_kv_heads × head_dim`,
+а не в `num_heads × head_dim`. Меньше KV-проекций. Меньше памяти.
+Быстрее inference.
 
-### The forward pass
+### Прямой проход
 
-The forward pass needs one extra step. The KV heads must be repeated to
-match the number of query heads.
+На прямом проходе один лишний шаг. KV-головы надо повторить, чтобы
+совпало число Query-голов.
 
 ```python
 def forward(self, x, mask=None):
     batch, seq, d_model = x.shape
 
-    # Project Q fully, K and V with fewer heads
+    # Q полностью, K и V с меньшим числом голов
     q = self.q_proj(x)
     q = q.reshape(batch, seq, self.num_heads, self.head_dim)
     q = q.permute(0, 2, 1, 3)
@@ -114,13 +114,13 @@ def forward(self, x, mask=None):
     v = v.reshape(batch, seq, self.num_kv_heads, self.head_dim)
     v = v.permute(0, 2, 1, 3)
 
-    # Repeat KV heads to match query heads
-    # Example: 12 Q heads, 4 KV heads → repeat each KV 3 times
+    # Повторяем KV-головы, чтобы совпало с Query-головами
+    # Пример: 12 Q-голов, 4 KV-головы → каждую KV повторяем 3 раза
     repeat_factor = self.num_heads // self.num_kv_heads
     k = k.repeat_interleave(repeat_factor, dim=1)
     v = v.repeat_interleave(repeat_factor, dim=1)
 
-    # Standard attention from here
+    # Дальше обычный attention
     scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
     if mask is not None:
         scores = scores.masked_fill(mask == 0, float('-inf'))
@@ -132,68 +132,65 @@ def forward(self, x, mask=None):
     return self.out_proj(output)
 ```
 
-The `repeat_interleave` on line 25 is the only new operation. It takes
-the four KV heads and repeats each one three times to get twelve. The
-twelve query heads can then attend to these repeated KV heads.
+`repeat_interleave` на строке 25 — единственная новая операция. Берёт
+четыре KV-головы и каждую повторяет три раза, получается двенадцать.
+Двенадцать Query-голов дальше смотрят на эти повторённые KV-головы.
 
-During inference the KV cache stores only `num_kv_heads` Keys and Values
-per layer. The repeat happens on the fly. The computation is the same
-as standard attention. Only the memory footprint changes.
+На inference KV cache хранит только `num_kv_heads` Keys и Values на
+слой. Повтор делается на лету. Счёт тот же, что у обычного attention.
+Меняется только след в памяти.
 
-## Multi-Query Attention: the extreme case
+## Multi-Query Attention: крайний случай
 
-MQA is GQA with `num_kv_heads` set to 1. One Key and one Value for all
-query heads. The repeat factor equals `num_heads`.
+MQA — это GQA с `num_kv_heads`, равным 1. Один Key и один Value на все
+Query-головы. Коэффициент повтора равен `num_heads`.
 
 ```python
 # MQA: num_kv_heads = 1
-# k_proj projects to just 1 × head_dim dimensions
-# v_proj projects to just 1 × head_dim dimensions
-# repeat_interleave(num_heads) duplicates to match query heads
+# k_proj проецирует всего в 1 × head_dim измерений
+# v_proj проецирует всего в 1 × head_dim измерений
+# repeat_interleave(num_heads) размножает под Query-головы
 ```
 
-MQA was introduced by Google in 2019 for translation models. It saves
-the maximum memory but quality drops more than GQA. PaLM and Gemini
-use MQA successfully because their models are large enough that the
-quality loss from sharing is offset by the quality gain from scale.
+MQA придумали в Google в 2019 для моделей перевода. Памяти экономит
+максимум, но качество падает сильнее, чем у GQA. PaLM и Gemini берут
+MQA успешно: модели достаточно большие, и потеря от общих голов
+перекрывается выигрышем от масштаба.
 
-## Which models use which
+## Кто что использует
 
-| Model | Architecture | Q Heads | KV Heads | Ratio |
+| Модель | Архитектура | Q-головы | KV-головы | Соотношение |
 |---|---|---|---|---|
 | GPT-2 | MHA | 12 | 12 | 1:1 |
 | GPT-3 | MHA | 96 | 96 | 1:1 |
-| LLaMA 1 | MHA | varies | varies | 1:1 |
+| LLaMA 1 | MHA | разное | разное | 1:1 |
 | LLaMA 2 7B/13B | MHA | 32 | 32 | 1:1 |
 | LLaMA 2 70B | GQA | 64 | 8 | 8:1 |
 | LLaMA 3 8B | GQA | 32 | 8 | 4:1 |
 | LLaMA 3 70B | GQA | 64 | 8 | 8:1 |
 | Mistral 7B | GQA | 32 | 8 | 4:1 |
 | Gemma 7B | MHA | 16 | 16 | 1:1 |
-| PaLM | MQA | varies | 1 | varies |
-| Gemini | MQA | varies | 1 | varies |
+| PaLM | MQA | разное | 1 | разное |
+| Gemini | MQA | разное | 1 | разное |
 
-The trend is clear. Smaller models keep MHA because the KV cache is
-small enough anyway. Larger models switch to GQA because the memory
-savings matter at scale. A few very large models push to MQA for
-maximum savings.
+Тренд ясный. Мелкие модели оставляют MHA: KV cache и так небольшой.
+Крупные переходят на GQA: на масштабе память уже важна. Совсем большие
+иногда жмут до MQA ради максимума экономии.
 
-## When to use GQA in your own model
+## Когда ставить GQA в свою модель
 
-If your model is under about 13 billion parameters MHA is fine. The
-KV cache is small. The memory savings from GQA do not justify the
-engineering complexity.
+Модель меньше примерно 13 миллиардов параметров — хватит MHA. KV cache
+маленький. Экономия от GQA не стоит возни с кодом.
 
-If your model is between 13 billion and 70 billion parameters GQA is
-the sweet spot. Use a ratio of 4:1 or 8:1. The memory savings are
-significant. The quality loss is barely measurable.
+Модель от 13 до 70 миллиардов — GQA в самую точку. Бери соотношение
+4:1 или 8:1. Экономия памяти заметная. Потеря качества почти не
+измеряется.
 
-If your model is over 70 billion parameters and you are serving many
-concurrent users consider MQA. The extreme memory savings let you
-serve more users per GPU. The quality loss is noticeable but the
-economics often win.
+Модель больше 70 миллиардов и много одновременных пользователей —
+смотри на MQA. Жёсткая экономия памяти даёт больше пользователей на одну
+GPU. Качество падает заметно, но по деньгам часто выгоднее.
 
-## A complete GQA code example
+## Полный пример кода GQA
 
 ```python
 import torch
@@ -243,7 +240,7 @@ class GroupedQueryAttention(nn.Module):
         return self.out_proj(output)
 
 
-# Memory comparison
+# Сравнение по памяти
 d_model = 4096
 num_heads = 32
 num_kv_heads = 8
@@ -253,32 +250,31 @@ head_dim = d_model // num_heads
 mha_kv_size = 2 * num_heads * seq_len * head_dim          # K + V
 gqa_kv_size = 2 * num_kv_heads * seq_len * head_dim        # K + V
 
-print(f"MHA KV cache per layer: {mha_kv_size * 2 / 1e6:.1f} MB (bfloat16)")
-print(f"GQA KV cache per layer: {gqa_kv_size * 2 / 1e6:.1f} MB (bfloat16)")
-print(f"Memory savings: {mha_kv_size / gqa_kv_size:.1f}x")
+print(f"KV cache MHA на слой: {mha_kv_size * 2 / 1e6:.1f} МБ (bfloat16)")
+print(f"KV cache GQA на слой: {gqa_kv_size * 2 / 1e6:.1f} МБ (bfloat16)")
+print(f"Экономия памяти: в {mha_kv_size / gqa_kv_size:.1f} раза")
 
-# For 80 layers:
-print(f"\nFor an 80 layer model:")
-print(f"MHA total KV cache: {mha_kv_size * 80 * 2 / 1e9:.2f} GB")
-print(f"GQA total KV cache: {gqa_kv_size * 80 * 2 / 1e9:.2f} GB")
+# На 80 слоёв:
+print(f"\nДля модели на 80 слоёв:")
+print(f"Весь KV cache MHA: {mha_kv_size * 80 * 2 / 1e9:.2f} ГБ")
+print(f"Весь KV cache GQA: {gqa_kv_size * 80 * 2 / 1e9:.2f} ГБ")
 ```
 
-## What you need to remember
+## Что запомнить
 
-Grouped Query Attention shares Key and Value heads across groups of
-Query heads. This reduces the KV cache size during inference by the
-ratio of query heads to KV heads. A ratio of 4:1 or 8:1 is standard.
-The quality loss is minimal. The memory savings are dramatic at scale.
+GQA делит головы Key и Value на группы Query-голов. KV cache на
+inference меньше во столько раз, сколько Query-голов на одну KV-голову.
+Стандарт — 4:1 или 8:1. Качество почти не падает. На масштабе экономия
+памяти огромная.
 
-Multi-Query Attention is the extreme case with a single KV head for
-all query heads. Maximum memory savings but noticeable quality loss.
-Used by PaLM and Gemini where the model is large enough to compensate.
+MQA — крайний случай: одна KV-голова на все Query-головы. Максимум
+экономии, заметная потеря качества. Так делают PaLM и Gemini, где
+модель достаточно большая, чтобы это перекрыть.
 
-The code difference from standard attention is minimal. Separate Q K
-and V projections with different output sizes. One repeat interleave
-operation. The rest of the attention computation is identical.
+От обычного attention код почти не отличается. Отдельные проекции Q, K
+и V разного размера. Одна операция repeat interleave. Остальной счёт
+attention тот же.
 
-For models under 13 billion parameters use standard MHA. For larger
-models switch to GQA. The memory savings make the difference between
-a model that serves users and a model that runs out of GPU memory
-after a few hundred tokens.
+Модель меньше 13 миллиардов — бери обычный MHA. Крупнее — переходи на
+GQA. Экономия памяти решает, будет модель обслуживать людей или вылетит
+из памяти GPU через несколько сотен токенов.

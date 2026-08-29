@@ -1,198 +1,157 @@
-# Temperature Top-K and Top-P: Controlling Text Generation
+# Temperature, top-k и top-p: как крутить генерацию текста
 
-## What are they
+## Что это
 
-Temperature top-k and top-p are three knobs you can turn to
-control how a language model generates text. They change how the
-model picks the next word. Without them the model would always
-pick the single most likely word. The output would be boring and
-repetitive. With these knobs you can make the output more focused
-or more creative. You can make it safe or adventurous.
+`temperature` — крутилка «насколько смело выбирать следующее слово». `top-k` — оставляем только k самых вероятных токенов. `top-p` — оставляем самый маленький набор, чья сумма вероятностей ≥ p. Три ручки. Ими решаешь, как модель пишет следующее слово.
 
-Think of the model as a chef choosing ingredients. Without any
-controls the chef always picks the most common ingredient for
-every dish. Every meal is chicken. Every dessert is vanilla.
-Temperature tells the chef to sometimes try the less common
-ingredients. Top-k limits the pantry to only the most sensible
-options. Top-p lets the chef grab ingredients until they have
-enough variety and then stops.
+Без них модель всегда брала бы одно самое вероятное слово. Текст был бы скучный и зацикленный. С ручками можно сделать вывод собранным или изобретательным. Осторожным или рискованным.
 
-## Where are they used
+`token` — токен, кусок текста, с которым работает модель. `logits` — сырые оценки модели до `softmax` (softmax превращает числа в вероятности, сумма = 1).
 
-These knobs are applied right after the model produces its raw
-scores and right before it picks the next token.
+Модель — повар, который выбирает продукты. Без крутилок он всегда берёт самый частый продукт. Каждое блюдо — курица. Каждый десерт — ваниль. Temperature говорит повару иногда брать менее частые продукты. Top-k сужает кладовку до самых разумных вариантов. Top-p даёт набрать продукты, пока разнообразия хватит, и остановиться.
+
+## Где живут
+
+Ручки стоят сразу после сырых оценок модели и сразу до выбора следующего токена.
 
 ```
-Model output (logits for 50257 tokens)
-  → Divide by temperature
-    → Keep only top-k tokens
-      → Keep tokens until cumulative probability exceeds top-p
-        → Softmax to probabilities
-          → Pick one token randomly
+Выход модели (logits на 50257 токенов)
+  → Делим на temperature
+    → Оставляем только top-k токенов
+      → Оставляем токены, пока сумма вероятностей не превысит top-p
+        → Softmax в вероятности
+          → Случайно берём один токен
 ```
 
-They are used during text generation only. Not during training.
-During training the model always sees the correct answer. During
-generation there is no correct answer. The model must explore the
-space of possible next words. These knobs control how it explores.
+Это только генерация текста. Не обучение. На обучении модель всегда видит правильный ответ. На генерации правильного ответа нет. Модель должна гулять по пространству возможных следующих слов. Ручки решают, как она гуляет.
 
-## Why we need them
+## Зачем
 
-Without any controls the model does one thing: it picks the token
-with the highest probability. Always. Every time.
+Без крутилок модель делает одно: берёт токен с самой высокой вероятностью. Всегда. Каждый раз.
 
 ```
-Prompt: "The cat sat on the"
-Model prediction always: "mat"
-Generated: "The cat sat on the mat. The cat sat on the mat. The cat sat on the mat..."
+Промпт: "The cat sat on the"
+Модель всегда: "mat"
+Выход: "The cat sat on the mat. The cat sat on the mat. The cat sat on the mat..."
 ```
 
-The output loops. It gets stuck in a cycle. This happens because
-the highest probability path through language is often a loop.
-Once the model says *The cat sat on the mat* the next most
-likely continuation is *The cat sat on the mat* again. The
-probabilities form a trap.
+Текст зациклился. Попал в петлю. Так бывает: самый вероятный путь по языку часто петля. Модель сказала *The cat sat on the mat* — следующее самое вероятное продолжение снова *The cat sat on the mat*. Вероятности складываются в ловушку.
 
-The knobs break this trap by introducing controlled randomness.
-Instead of always picking the top token the model sometimes
-picks the second best or the third best. The output stays
-sensible but avoids repetition.
+Ручки ломают ловушку контролируемой случайностью. Вместо того чтобы всегда брать верхний токен, модель иногда берёт второй или третий. Текст остаётся осмысленным, но не зацикливается.
 
-## Temperature: how adventurous should the model be
+## Temperature: насколько модель смелая
 
-Temperature is a simple division. Take the model's raw scores and
-divide every one by the temperature.
+Temperature — простое деление. Берём сырые оценки модели и каждое делим на temperature.
 
 ```
-Low temperature (0.3):
-  Scores are amplified. The top token gets even more probability.
-  The model is confident and predictable.
+Низкая temperature (0.3):
+  Оценки усиливаются. Верхний токен получает ещё больше вероятности.
+  Модель уверенная и предсказуемая.
 
-  Prompt: "The capital of France is"
-  Output: "Paris, which is located in the Île-de-France region."
+  Промпт: "The capital of France is"
+  Выход: "Paris, which is located in the Île-de-France region."
 
-High temperature (1.5):
-  Scores are flattened. All tokens get more equal probability.
-  The model is creative and unpredictable.
+Высокая temperature (1.5):
+  Оценки сглаживаются. Все токены получают более равные вероятности.
+  Модель изобретательная и непредсказуемая.
 
-  Prompt: "The capital of France is"
-  Output: "Paris, where baguettes dream of becoming croissants."
+  Промпт: "The capital of France is"
+  Выход: "Paris, where baguettes dream of becoming croissants."
 ```
 
-The math is simple. Here is a tiny example with four candidate
-tokens.
+Математика простая. Крошечный пример на четырёх кандидатах.
 
 ```python
 logits = [4.0, 2.0, 1.0, 0.5]
 
-# Temperature 0.5 (focused)
+# Temperature 0.5 (собранно)
 scaled = [4.0/0.5, 2.0/0.5, 1.0/0.5, 0.5/0.5]
        = [8.0, 4.0, 2.0, 1.0]
 probs  = softmax([8.0, 4.0, 2.0, 1.0])
        = [0.97, 0.02, 0.01, 0.00]
-# Token 0 has 97% chance. Very confident.
+# У токена 0 шанс 97%. Очень уверенно.
 
-# Temperature 2.0 (creative)
+# Temperature 2.0 (изобретательно)
 scaled = [4.0/2.0, 2.0/2.0, 1.0/2.0, 0.5/2.0]
        = [2.0, 1.0, 0.5, 0.25]
 probs  = softmax([2.0, 1.0, 0.5, 0.25])
        = [0.48, 0.18, 0.18, 0.16]
-# Token 0 has only 48% chance. Much more spread out.
+# У токена 0 только 48%. Гораздо ровнее размазано.
 ```
 
-Temperature of 0 means always pick the most likely token. This
-is called greedy decoding. Temperature of 1 means use the natural
-probabilities with no modification. Temperature above 1 makes the
-model more random. Temperature below 1 makes the model more
-focused.
+Temperature 0 значит всегда брать самый вероятный токен. Это greedy decoding. Temperature 1 значит брать естественные вероятности без правок. Выше 1 — модель случайнее. Ниже 1 — модель собраннее.
 
-## Top-K: only consider the best options
+## Top-k: только лучшие варианты
 
-Temperature spreads the probabilities but even a tiny probability
-is still a chance for complete nonsense. Top-k puts a hard limit.
-Only the k most likely tokens are considered. Everything else gets
-probability zero.
+Temperature размазывает вероятности, но даже крошечная вероятность — это шанс на полную ерунду. Top-k ставит жёсткий потолок. Рассматриваем только k самых вероятных токенов. Остальным вероятность ноль.
 
 ```python
-# All 50257 tokens have some probability after temperature
-# With top-k=50 we keep only the 50 most likely ones
+# ЧТО: после temperature у всех 50257 токенов есть какая-то вероятность
+# С top-k=50 оставляем только 50 самых вероятных
 
 v, _ = torch.topk(logits, 50)
 logits[logits < v[:, -1:]] = float('-inf')
-# Now only 50 tokens have non zero probability
+# Теперь ненулевая вероятность только у 50 токенов
 ```
 
-The magic number is often 50. This eliminates truly nonsensical
-completions while keeping enough variety for interesting output.
-A smaller k like 10 makes the output more focused. A larger k
-like 200 makes it more varied.
+Частое магическое число — 50. Отрезает совсем бессмысленные продолжения и оставляет достаточно разнообразия для живого текста. Меньше k, вроде 10 — текст собраннее. Больше k, вроде 200 — разнообразнее.
 
-## Top-P: dynamic cutoff based on confidence
+## Top-p: динамический обрез по уверенности
 
-Top-k always keeps exactly k tokens. But the model's confidence
-varies from word to word. Sometimes the model is very sure and
-only a few tokens are reasonable. Sometimes the model is unsure
-and many tokens are plausible. Top-p adapts to the situation.
+Top-k всегда оставляет ровно k токенов. Но уверенность модели от слова к слову разная. Иногда модель очень уверена — разумных токенов мало. Иногда не уверена — правдоподобных много. Top-p подстраивается.
 
-Top-p also called nucleus sampling keeps the smallest set of
-tokens whose cumulative probability exceeds p.
+Top-p ещё зовут nucleus sampling: берём самый маленький набор токенов, чья накопленная вероятность превышает p.
 
 ```
-Tokens sorted by probability:
+Токены по убыванию вероятности:
 [0.45, 0.22, 0.13, 0.08, 0.05, 0.03, 0.02, 0.01, 0.01]
 
 Top-p = 0.9:
-  Cumulative: 0.45 > keep
-  Cumulative: 0.45 + 0.22 = 0.67 > keep
-  Cumulative: 0.45 + 0.22 + 0.13 = 0.80 > keep
-  Cumulative: 0.45 + 0.22 + 0.13 + 0.08 = 0.88 > keep
-  Cumulative: 0.45 + 0.22 + 0.13 + 0.08 + 0.05 = 0.93 > stop!
-  Keep first 5 tokens. Drop the rest.
+  Накоплено: 0.45 → оставляем
+  Накоплено: 0.45 + 0.22 = 0.67 → оставляем
+  Накоплено: 0.45 + 0.22 + 0.13 = 0.80 → оставляем
+  Накоплено: 0.45 + 0.22 + 0.13 + 0.08 = 0.88 → оставляем
+  Накоплено: 0.45 + 0.22 + 0.13 + 0.08 + 0.05 = 0.93 → стоп!
+  Оставляем первые 5 токенов. Остальные выкидываем.
 
 Top-p = 0.5:
-  Cumulative: 0.45 > keep
-  Cumulative: 0.45 + 0.22 = 0.67 > stop!
-  Keep first 2 tokens.
+  Накоплено: 0.45 → оставляем
+  Накоплено: 0.45 + 0.22 = 0.67 → стоп!
+  Оставляем первые 2 токена.
 ```
 
-When the model is very confident the top few tokens might already
-have total probability 0.9. Top-p keeps just those few. When the
-model is uncertain it takes many more tokens to reach 0.9. Top-p
-keeps more options. This adaptive behavior is why top-p is often
-preferred over top-k.
+Когда модель очень уверена, у первых нескольких токенов уже сумма 0.9. Top-p оставляет только их. Когда модель не уверена, до 0.9 надо набрать гораздо больше токенов. Top-p оставляет больше вариантов. Эта подстройка — почему top-p часто любят больше, чем top-k.
 
-## The recommended combination
+## Рекомендуемая связка
 
-Most production systems use all three together.
+Большинство боевых систем крутят все три вместе.
 
 ```python
-logits = logits / temperature          # Step 1: control randomness
-logits = filter_top_k(logits, k=50)   # Step 2: eliminate nonsense
-logits = filter_top_p(logits, p=0.9)  # Step 3: adapt to confidence
-probs = softmax(logits)                # Step 4: convert to probabilities
-next_token = sample(probs)            # Step 5: pick one
+logits = logits / temperature          # Шаг 1: крутим случайность
+logits = filter_top_k(logits, k=50)   # Шаг 2: режем ерунду
+logits = filter_top_p(logits, p=0.9)  # Шаг 3: подстраиваемся под уверенность
+probs = softmax(logits)                # Шаг 4: в вероятности
+next_token = sample(probs)            # Шаг 5: берём один
 ```
 
-A common default that works well for general conversation is
-temperature 0.7 with top-p 0.9 and top-k 50. For factual
-responses lower the temperature. For creative writing raise it.
+Частый дефолт для обычного разговора: temperature 0.7, top-p 0.9, top-k 50. Для фактических ответов temperature опусти. Для творческого текста подними.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
 import torch.nn.functional as F
 
 def sample_next_token(logits, temperature=1.0, top_k=None, top_p=None):
-    # Apply temperature
+    # ЧТО: крутим temperature
     logits = logits / temperature
 
-    # Top-k filtering
+    # ЧТО: фильтр top-k
     if top_k is not None:
         v, _ = torch.topk(logits, min(top_k, logits.size(-1)))
         logits[logits < v[:, -1:]] = float('-inf')
 
-    # Top-p filtering
+    # ЧТО: фильтр top-p
     if top_p is not None:
         sorted_logits, sorted_indices = torch.sort(logits, descending=True)
         cumulative_probs = torch.cumsum(
@@ -205,14 +164,14 @@ def sample_next_token(logits, temperature=1.0, top_k=None, top_p=None):
         mask = sorted_mask.scatter(1, sorted_indices, sorted_mask)
         logits[mask] = float('-inf')
 
-    # Sample
+    # ЧТО: бросаем кубик по вероятностям
     probs = F.softmax(logits, dim=-1)
     return torch.multinomial(probs, num_samples=1)
 
-# Test
+# Проверка
 logits = torch.tensor([[4.0, 2.0, 1.5, 0.8, 0.3, 0.1, 0.05, 0.02]])
 
-print("Same prompt different temperatures:")
+print("Один промпт, разные temperature:")
 for temp in [0.3, 0.7, 1.5]:
     sampled = []
     for _ in range(5):
@@ -221,17 +180,8 @@ for temp in [0.3, 0.7, 1.5]:
     print(f"  T={temp}: samples={sampled}")
 ```
 
-## What you need to remember
+## Что запомнить
 
-Temperature top-k and top-p control how the model picks the next
-token during text generation. Temperature adjusts the randomness
-of the whole distribution. Top-k keeps only the best k options.
-Top-p adapts the number of options based on the model's confidence.
+Temperature, top-k и top-p решают, как модель берёт следующий токен на генерации. Temperature крутит случайность всего распределения. Top-k оставляет только k лучших вариантов. Top-p подстраивает число вариантов под уверенность модели.
 
-Without these controls text generation would be deterministic and
-repetitive. The model would loop on the same phrases forever. With
-these controls generation becomes varied and natural. Different
-temperatures give different writing styles from the same model.
-This is why the same language model can write both technical
-documentation and poetry. The model is the same. The knobs are
-different.
+Без этих ручек генерация была бы детерминированной и зацикленной. Модель крутила бы одни и те же фразы вечно. С ручками генерация живая и естественная. Разная temperature даёт разный стиль письма из одной модели. Поэтому одна и та же языковая модель пишет и техническую доку, и стихи. Модель та же. Ручки другие.

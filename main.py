@@ -11,19 +11,19 @@ from datasets import load_dataset
 import matplotlib.pyplot as plt
 
 
-# ===== DEVICE SELECTION =====
+# ===== ВЫБОР УСТРОЙСТВА =====
 def find_device():
     if torch.cuda.is_available():
         print(f"GPU: {torch.cuda.get_device_name(0)}")
         return torch.device("cuda")
     if torch.mps.is_available():
-        print("Using Apple MPS")
+        print("Считаю на Apple MPS")
         return torch.device("mps")
-    print("Using CPU")
+    print("Считаю на CPU")
     return torch.device("cpu")
 
 
-# ===== ROTARY POSITION EMBEDDINGS (RoPE) =====
+# ===== ПОВОРОТНЫЕ ПОЗИЦИИ (RoPE) =====
 class RotaryPositionalEmbedding(nn.Module):
     def __init__(self, d_model, max_seq_len=2048, theta=10000.0):
         super().__init__()
@@ -49,13 +49,13 @@ class RotaryPositionalEmbedding(nn.Module):
         return (x * cos) + (self.rotate_half(x) * sin)
 
 
-# ===== CAUSAL MASK =====
+# ===== CAUSAL MASK — маска «не смотри в будущее» =====
 def create_causal_mask(seq_len, device):
     mask = torch.tril(torch.ones(seq_len, seq_len, device=device))
     return mask.view(1, 1, seq_len, seq_len)
 
 
-# ===== RMS NORMALIZATION =====
+# ===== RMS-НОРМАЛИЗАЦИЯ =====
 class RMSNorm(nn.Module):
     def __init__(self, d_model, eps=1e-6):
         super().__init__()
@@ -67,7 +67,7 @@ class RMSNorm(nn.Module):
         return x * rms * self.weight
 
 
-# ===== SwiGLU FEED-FORWARD =====
+# ===== SwiGLU — слой feed-forward =====
 class SwiGLU(nn.Module):
     def __init__(self, d_model, expansion_factor=4):
         super().__init__()
@@ -115,7 +115,7 @@ class MultiHeadAttention(nn.Module):
         return output
 
 
-# ===== TRANSFORMER BLOCK =====
+# ===== БЛОК TRANSFORMER =====
 class TransformerBlock(nn.Module):
     def __init__(self, d_model, num_heads, dropout=0.1):
         super().__init__()
@@ -130,7 +130,7 @@ class TransformerBlock(nn.Module):
         return x
 
 
-# ===== GPT CONFIGURATION =====
+# ===== КОНФИГ GPT =====
 @dataclass
 class GPTConfig:
     vocab_size: int = 50257
@@ -150,7 +150,7 @@ class GPTConfig:
     eps: float = 1e-8
 
 
-# ===== GPT MODEL =====
+# ===== МОДЕЛЬ GPT =====
 class GPT(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -216,7 +216,7 @@ class GPT(nn.Module):
         return input_ids
 
 
-# ===== TOKENIZER =====
+# ===== ТОКЕНИЗАТОР =====
 @dataclass
 class TokenizerConfig:
     name: str = "gpt2"
@@ -243,7 +243,7 @@ class SimpleTokenizer:
         return self.config.vocab_size
 
 
-# ===== DATASET =====
+# ===== ДАТАСЕТ =====
 class TextDataset(Dataset):
     def __init__(self, texts, tokenizer, max_seq_len=128):
         self.tokenizer = tokenizer
@@ -265,16 +265,16 @@ class TextDataset(Dataset):
 
 
 def load_training_data(max_samples=None):
-    print("Loading dataset: wikitext-103-raw-v1...")
+    print("Загружаю датасет: wikitext-103-raw-v1...")
     dataset = load_dataset("Salesforce/wikitext", "wikitext-103-raw-v1", split="train")
     texts = [item["text"] for item in dataset if item["text"].strip()]
     if max_samples:
         texts = texts[:max_samples]
-    print(f"Loaded {len(texts):,} documents")
+    print(f"Загружено документов: {len(texts):,}")
     return texts
 
 
-# ===== LEARNING RATE SCHEDULER =====
+# ===== РАСПИСАНИЕ LEARNING RATE =====
 class CosineWarmupScheduler:
     def __init__(self, optimizer, warmup_steps, max_steps, max_lr=3e-4, min_lr=1e-5):
         self.optimizer = optimizer
@@ -300,7 +300,7 @@ class CosineWarmupScheduler:
         self.current_step += 1
 
 
-# ===== OPTIMIZER =====
+# ===== ОПТИМИЗАТОР =====
 def create_optimizer(model, config):
     decay_params = []
     no_decay_params = []
@@ -317,7 +317,7 @@ def create_optimizer(model, config):
     ], lr=config.learning_rate, betas=config.betas, eps=config.eps)
 
 
-# ===== TRAINING =====
+# ===== ОБУЧЕНИЕ =====
 def train(model, train_dataset, config, device, steps=500):
     model = model.to(device)
     model.train()
@@ -359,9 +359,9 @@ def train(model, train_dataset, config, device, steps=500):
                 step += 1
                 if step % 50 == 0 or step == 1:
                     elapsed = time.time() - start
-                    print(f"Step {step:>4d} | Loss: {loss.item() * config.grad_accum_steps:.4f} | Time: {elapsed:.0f}s")
+                    print(f"Шаг {step:>4d} | Лосс: {loss.item() * config.grad_accum_steps:.4f} | Время: {elapsed:.0f}с")
                     loss_history.append((step, loss.item() * config.grad_accum_steps))
-    print(f"\nDone. {time.time() - start:.0f}s total.")
+    print(f"\nГотово. Всего {time.time() - start:.0f} с.")
     return loss_history
 
 
@@ -369,28 +369,28 @@ def plot_loss(loss_history, save_path="loss_curve.png"):
     steps, losses = zip(*loss_history)
     plt.figure(figsize=(10, 4))
     plt.plot(steps, losses)
-    plt.xlabel("Step")
-    plt.ylabel("Loss")
-    plt.title("Training Loss")
+    plt.xlabel("Шаг")
+    plt.ylabel("Лосс")
+    plt.title("Лосс на обучении")
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     plt.savefig(save_path, dpi=100)
     plt.close()
-    print(f"Loss curve saved to {save_path}")
+    print(f"Кривая лосса сохранена в {save_path}")
 
 
 # ===== MAIN =====
 def main():
-    print("How to Train Your GPT\n")
+    print("Как обучить своего GPT\n")
 
-    # TINY MODEL (works on CPU, ~2-5 minutes)
+    # КРОШЕЧНАЯ МОДЕЛЬ (едет на CPU, ~2–5 минут)
     config = GPTConfig(
         d_model=256, num_heads=4, num_layers=4, max_seq_len=128,
         batch_size=4, grad_accum_steps=2, max_steps=500,
         warmup_steps=50, learning_rate=3e-4,
     )
 
-    # SMALL MODEL (GPT-2 scale, needs GPU)
+    # МАЛЕНЬКАЯ МОДЕЛЬ (масштаб GPT-2, нужен GPU)
     # config = GPTConfig(
     #     d_model=768, num_heads=12, num_layers=12, max_seq_len=1024,
     #     batch_size=4, grad_accum_steps=8, max_steps=50000,
@@ -400,22 +400,22 @@ def main():
     device = find_device()
 
     tokenizer = SimpleTokenizer()
-    print("Loading training data...")
+    print("Загружаю данные для обучения...")
     texts = load_training_data(max_samples=5000)
     train_dataset = TextDataset(texts, tokenizer, max_seq_len=config.max_seq_len)
 
-    print("Creating model...")
+    print("Собираю модель...")
     model = GPT(config)
-    print(f"Parameters: {model.get_num_params():,}")
+    print(f"Параметров: {model.get_num_params():,}")
 
     print("\n" + "=" * 50)
-    print("TRAINING")
+    print("ОБУЧЕНИЕ")
     print("=" * 50)
     loss_history = train(model, train_dataset, config, device, steps=config.max_steps)
     plot_loss(loss_history)
 
     print("\n" + "=" * 50)
-    print("GENERATING")
+    print("ГЕНЕРАЦИЯ")
     print("=" * 50 + "\n")
 
     prompts = [
@@ -428,8 +428,8 @@ def main():
         input_ids = torch.tensor([tokenizer.encode(prompt)], dtype=torch.long, device=device)
         output_ids = model.generate(input_ids, max_new_tokens=50, temperature=0.8, top_k=50)
         text = tokenizer.decode(output_ids[0].tolist())
-        print(f"Prompt: {prompt}")
-        print(f"Output: {text}")
+        print(f"Промпт: {prompt}")
+        print(f"Выход: {text}")
         print("-" * 50)
         print()
 
@@ -438,7 +438,7 @@ def main():
         "model_state_dict": model.state_dict(),
         "config": config,
     }, "checkpoints/model.pt")
-    print("Model saved to checkpoints/model.pt")
+    print("Модель сохранена в checkpoints/model.pt")
 
 
 if __name__ == "__main__":

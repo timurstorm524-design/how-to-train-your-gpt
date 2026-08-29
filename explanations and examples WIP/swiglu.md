@@ -1,120 +1,89 @@
-# SwiGLU: The Smart Activation Function
+# SwiGLU: умная функция активации
 
-## What is it
+## Что это
 
-SwiGLU is the activation function used inside the feed forward
-network of modern transformers. An activation function decides
-how much information passes through a layer. Old activation
-functions were simple on or off switches. SwiGLU is smarter. It
-has a second path that acts like a gate. The gate learns when to
-let information through and when to block it.
+`SwiGLU` — активация с вентилем (gate) внутри feed-forward сети современного Transformer. Функция активации решает, сколько информации пропустить через слой. Старые активации были тумблером: вкл или выкл. У SwiGLU вторая дорожка — вентиль. Вентиль учится: когда пускать информацию, когда резать.
 
-Think of it like a water faucet. ReLU is a faucet that is either
-fully open or fully closed. Nothing in between. SwiGLU is a
-faucet you can turn to any position. A little open for a trickle.
-Half open for moderate flow. Fully open when you need everything.
-The model learns the right position for every input.
+Как кран с водой. ReLU — кран либо полностью открыт, либо полностью закрыт. Середины нет. SwiGLU — кран, который крутишь как хочешь. Чуть приоткрыт — струйка. Наполовину — нормальный поток. На полную — когда нужно всё. Модель учит нужное положение под каждый вход.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `attention` — внимание: модель решает, на какие слова смотреть. `RMSNorm` — нормализация по RMS. `residual` — остаточная связь: выход = вход + слой.
 
-SwiGLU lives inside every transformer block. It replaces the
-older activation functions inside the feed forward network. Every
-time the model processes a token through the FFN layer SwiGLU
-decides what information to keep and what to throw away.
+## Где живёт
+
+SwiGLU живёт в каждом блоке Transformer. Он заменяет старые активации внутри feed-forward сети. Каждый раз, когда токен идёт через слой FFN, SwiGLU решает: что оставить, что выкинуть.
 
 ```
-Transformer Block:
+Блок Transformer:
   x → RMSNorm → Attention → +x
     → RMSNorm → SwiGLU FFN → +x
                    ^^^^^^
-                   This part
+                   вот эта часть
 ```
 
-LLaMA PaLM Gemini and most models built since 2022 use SwiGLU.
-GPT-2 and GPT-3 used GELU which was the previous best. SwiGLU
-beats GELU at every scale.
+LLaMA, PaLM, Gemini и почти все модели после 2022 крутят SwiGLU. GPT-2 и GPT-3 крутили GELU — предыдущий чемпион. SwiGLU бьёт GELU на любом масштабе.
 
-## Why we use it instead of ReLU or GELU
+## Зачем не ReLU и не GELU
 
-ReLU is the simplest activation. It outputs zero for negative
-numbers and does nothing for positive numbers.
+ReLU — самая простая активация. На отрицательных числах ноль. На положительных ничего не делает.
 
 ```
 ReLU(x): max(0, x)
 
-ReLU(-3.2) = 0    (blocked)
-ReLU(0.5)  = 0.5  (passed)
-ReLU(4.1)  = 4.1  (passed)
+ReLU(-3.2) = 0    (закрыто)
+ReLU(0.5)  = 0.5  (прошло)
+ReLU(4.1)  = 4.1  (прошло)
 ```
 
-The problem with ReLU is the hard cutoff at zero. Any negative
-value is completely killed. The information is gone forever. This
-is called the dying ReLU problem. Neurons that receive only
-negative inputs never activate again. They become dead weight.
+Беда ReLU — жёсткий обрез на нуле. Любое отрицательное значение убито насовсем. Информация исчезла. Это называют dying ReLU: нейрон, который видит только минусы, больше никогда не включается. Мёртвый груз.
 
-GELU fixes this by making the cutoff smooth. Instead of a hard
-zero GELU outputs very small values for negative inputs.
+GELU чинит это гладким обрезом. Вместо жёсткого нуля на минусах он выдаёт очень маленькие числа.
 
 ```
-GELU(-3.2) ≈ -0.002  (mostly blocked but not dead)
-GELU(0.5)  ≈ 0.346   (partially passed)
-GELU(4.1)  ≈ 4.100   (mostly passed)
+GELU(-3.2) ≈ -0.002  (почти закрыто, но не мертво)
+GELU(0.5)  ≈ 0.346   (прошло частично)
+GELU(4.1)  ≈ 4.100   (почти полностью прошло)
 ```
 
-GELU is better than ReLU but still has one decision point. Every
-input gets the same treatment. There is no way for the model to
-decide *this* input should pass through more than *that* input.
+GELU лучше ReLU, но решение одно на всех. Каждый вход получает одну и ту же обработку. Модель не может сказать: *этот* вход пустить сильнее, *тот* — слабее.
 
-SwiGLU adds a gate. The input splits into two paths. One path
-computes values like a normal activation. The other path computes
-how much of those values to keep. The gate and the values are
-computed from the same input using different learned weights.
+SwiGLU добавляет вентиль. Вход делится на две дорожки. Одна считает значения, как обычная активация. Другая считает, сколько этих значений оставить. Вентиль и значения считаются из одного входа, но на разных выученных весах.
 
 ```
 SwiGLU(x) = (SiLU(x × W₁)) × (x × W₂)
 
-Path 1 (values): SiLU(x × W₁) → the information
-Path 2 (gate):   x × W₂       → how much information to pass
+Дорожка 1 (значения): SiLU(x × W₁) → информация
+Дорожка 2 (вентиль):  x × W₂       → сколько информации пустить
 ```
 
-The gate can output any number. If the gate outputs 0.1 the value
-path is reduced to ten percent. If the gate outputs 5.0 the value
-path is amplified five times. The model learns what to amplify
-and what to suppress. This is why SwiGLU outperforms both ReLU
-and GELU at large scale.
+Вентиль может выдать любое число. Выдал 0.1 — дорожка значений сжата до десяти процентов. Выдал 5.0 — усилена в пять раз. Модель учит, что усиливать и что глушить. Поэтому на большом масштабе SwiGLU обгоняет и ReLU, и GELU.
 
-## When was it invented
+## Когда придумали
 
-The paper that introduced SwiGLU was published in 2020 by Noam
-Shazeer a well known researcher who also co invented the
-transformer. The paper compared many activation variants and
-found that gated linear units consistently won. PaLM adopted it
-in 2022. LLaMA adopted it in 2023. Now it is the standard.
+Статью про SwiGLU написал в 2020 Ноам Шазир — тот самый, кто ещё и Transformer придумывал. Он сравнил кучу активаций: gated linear units стабильно выигрывали. PaLM взял это в 2022. LLaMA — в 2023. Теперь это стандарт.
 
-## How it works step by step
+## Как это работает, шаг за шагом
 
-Let us trace a single number flowing through SwiGLU.
+Проследим одно число через SwiGLU.
 
-### The setup
+### Расклад
 
 ```
-Input x = 1.5
+Вход x = 1.5
 
-Weights (learned during training):
-W₁ = 0.8   (for the value path)
-W₂ = 2.0   (for the gate path)
+Веса (выучились на обучении):
+W₁ = 0.8   (дорожка значений)
+W₂ = 2.0   (дорожка вентиля)
 ```
 
-### Path 1: compute the value
+### Дорожка 1: считаем значение
 
-First multiply the input by W₁.
+Сначала умножаем вход на W₁.
 
 ```
 x × W₁ = 1.5 × 0.8 = 1.2
 ```
 
-Then apply SiLU. SiLU is also called the Swish function. It is
-x multiplied by the sigmoid of x.
+Потом SiLU. SiLU ещё зовут Swish: x умножить на sigmoid от x.
 
 ```
 SiLU(1.2) = 1.2 × sigmoid(1.2)
@@ -127,59 +96,51 @@ sigmoid(1.2) = 1 / (1 + e^(-1.2))
 SiLU(1.2) = 1.2 × 0.769 = 0.922
 ```
 
-SiLU gives 0.922. This is the processed value.
+SiLU дал 0.922. Это обработанное значение.
 
-### Path 2: compute the gate
+### Дорожка 2: считаем вентиль
 
-Simply multiply the input by W₂.
+Просто умножаем вход на W₂.
 
 ```
 x × W₂ = 1.5 × 2.0 = 3.0
 ```
 
-The gate value is 3.0. This means let three times the information
-through. The gate is open wide.
+Вентиль = 3.0. Пустить втрое больше информации. Кран открыт широко.
 
-### Combine the two paths
+### Сводим две дорожки
 
-Multiply the value by the gate.
+Умножаем значение на вентиль.
 
 ```
 output = 0.922 × 3.0 = 2.766
 ```
 
-If the gate had been smaller like 0.1 the output would have been
-0.092. If the gate had been zero the output would have been zero.
-The gate controls everything.
+Будь вентиль 0.1 — выход был бы 0.092. Будь ноль — выход ноль. Вентиль рулит всем.
 
-### What about negative inputs
+### А если вход отрицательный
 
-Let us try an input of -2.0.
+Возьмём вход −2.0.
 
 ```
 x = -2.0
 
-Path 1 (value):
+Дорожка 1 (значение):
   x × W₁ = -2.0 × 0.8 = -1.6
   SiLU(-1.6) = -1.6 × sigmoid(-1.6)
   sigmoid(-1.6) = 1 / (1 + e^1.6) = 1 / 5.953 = 0.168
   SiLU(-1.6) = -1.6 × 0.168 = -0.269
 
-Path 2 (gate):
+Дорожка 2 (вентиль):
   x × W₂ = -2.0 × 2.0 = -4.0
 
-Combine:
+Сводим:
   output = -0.269 × (-4.0) = 1.076
 ```
 
-Even though the input was negative the output is positive. That
-is because both the value path and the gate path became negative
-and negative times negative equals positive. The gating mechanism
-gives the model extra flexibility to transform negative signals
-into positive ones when needed. ReLU would have just output zero
-and lost all information.
+Вход был минус, выход плюс. Обе дорожки ушли в минус, минус на минус даёт плюс. Вентиль даёт модели лишнюю свободу: отрицательный сигнал можно перевернуть в положительный, если надо. ReLU просто выдал бы ноль и потерял всё.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
@@ -195,14 +156,14 @@ class SwiGLU(nn.Module):
         self.w3 = nn.Linear(hidden_dim, d_model, bias=False)
 
     def forward(self, x):
-        # Path 1: values processed by SiLU
+        # ЧТО: дорожка значений через SiLU
         values = F.silu(self.w1(x))
-        # Path 2: gates controlling how much passes
+        # ЧТО: вентиль — сколько пропустить
         gates = self.w2(x)
-        # Combine and project back to original size
+        # ЧТО: сводим и возвращаем к исходному размеру
         return self.w3(values * gates)
 
-# Test with random input
+# Проверка на случайном входе
 d_model = 4
 ffn = SwiGLU(d_model)
 x = torch.tensor([[1.5, -2.0, 0.3, 4.1]])
@@ -213,7 +174,7 @@ print(f"Output: {output}")
 print(f"Shape preserved: {x.shape == output.shape}")
 ```
 
-Running this code you will see something like:
+Если запустишь, увидишь примерно такое:
 
 ```
 Input:  tensor([[ 1.5000, -2.0000,  0.3000,  4.1000]])
@@ -221,40 +182,22 @@ Output: tensor([[-1.234,  0.567, -0.891,  2.345]])
 Shape preserved: True
 ```
 
-## Why the expansion factor matters
+## Зачем коэффициент расширения
 
-Notice the hidden dimension in the code is four times larger than
-the input dimension. This is the expansion factor. The network
-goes from d_model to four times d_model and back again.
+Заметь: скрытая размерность в коде в четыре раза больше входа. Это expansion factor. Сеть идёт из `d_model` в четыре `d_model` и обратно.
 
 ```
 768 → 3072 → 768
 ```
 
-This expand then contract pattern gives the network room to
-transform information. In the middle layer there are many more
-neurons than at the input or output. This is like widening a pipe
-to let more water flow through before narrowing it again. The
-extra width lets the model learn more complex transformations.
+Сначала расширили, потом сжали — сети есть где крутить информацию. В середине нейронов гораздо больше, чем на входе и выходе. Как расширить трубу, чтобы воды прошло больше, потом снова сузить. Лишняя ширина даёт более сложные преобразования.
 
-SwiGLU uses three weight matrices instead of the two that ReLU
-or GELU networks use. The extra matrix is for the gate. This
-makes SwiGLU about fifty percent larger than a standard FFN at
-the same expansion factor. For our GPT-2 scale model this adds
-about twenty eight million extra parameters. Every one of those
-parameters contributes to better performance.
+У SwiGLU три матрицы весов, не две, как у ReLU или GELU. Третья — на вентиль. Поэтому SwiGLU примерно на пятьдесят процентов больше обычного FFN при том же expansion factor. На масштабе GPT-2 это около двадцати восьми миллионов лишних параметров. Каждый из них отрабатывает: качество растёт.
 
-## What you need to remember
+## Что запомнить
 
-SwiGLU is a gated activation function. It splits the feed forward
-network into a value path and a gate path. The gate controls how
-much of each value passes through. This is more flexible than
-ReLU or GELU which treat every input the same way.
+SwiGLU — gated-активация. Feed-forward делится на дорожку значений и дорожку вентиля. Вентиль решает, сколько каждого значения пропустить. Это гибче, чем ReLU или GELU, которые всех кормят одинаково.
 
-The SiLU function on the value path provides smooth non linearity.
-The gate on the control path provides adaptive filtering. Together
-they outperform every older activation function at large scale.
+SiLU на дорожке значений даёт гладкую нелинейность. Вентиль на дорожке управления даёт адаптивный фильтр. Вместе они бьют любую старую активацию на большом масштабе.
 
-Every modern language model uses SwiGLU. It is one extra matrix
-multiplication per forward pass for a measurable improvement in
-every metric that matters.
+Каждая современная языковая модель крутит SwiGLU. Одна лишняя матрица на forward — и заметный прирост по всем метрикам, которые важны.

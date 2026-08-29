@@ -1,52 +1,51 @@
-# Prompt Engineering versus Fine-Tuning
+# Prompt engineering против fine-tuning
 
-## The short answer
+## Коротко
 
-Both prompt engineering and fine-tuning change how a model behaves. The
-difference is where the change lives. Prompt engineering changes the
-input. Fine-tuning changes the model itself. Choose prompt engineering
-when you need quick results on a few use cases. Choose fine-tuning when
-you need consistent behavior at scale.
+И prompt engineering — работа с запросом, — и fine-tuning, дообучение
+под задачу, меняют поведение модели. Разница в том, где живёт изменение.
+Prompt engineering меняет вход. Fine-tuning меняет саму модель. Бери
+prompt engineering, когда нужны быстрые результаты на нескольких
+сценариях. Бери fine-tuning, когда нужно ровное поведение на масштабе.
 
-## Where they sit
+## Где они в конвейере
 
 ```
-Raw user input
-  → Prompt engineering adds context and instructions
-    → Base or fine-tuned model
-      → Response
+Сырой запрос пользователя
+  → Prompt engineering добавляет контекст и инструкции
+    → Базовая или дообученная модель
+      → Ответ
 ```
 
-Prompt engineering wraps the user's request in additional text that
-guides the model. The model weights never change. Every query gets the
-same prompt template. The model interprets the template and responds
-accordingly.
+Prompt engineering оборачивает просьбу пользователя в дополнительный
+текст, который ведёт модель. Веса не меняются. Каждый запрос получает
+один и тот же шаблон prompt. Модель читает шаблон и отвечает
+соответственно.
 
-Fine-tuning bakes the guidance into the model's weights. The prompt can
-be simple because the model already knows how to behave. The behavior
-is consistent because it is encoded in the weights not in the prompt
-text.
+Fine-tuning запекает подсказку в веса. Prompt может быть коротким:
+модель уже знает, как себя вести. Поведение ровное, потому что оно сидит
+в весах, а не в тексте prompt.
 
-## When to prompt engineer
+## Когда хватит prompt engineering
 
-Prompt engineering is the first thing to try. It is free. It takes
-minutes. It works with any model through any API.
+Prompt engineering — первое, что стоит попробовать. Бесплатно. Занимает
+минуты. Работает с любой моделью через любой API.
 
-Use prompt engineering when:
-- You have a few well defined use cases
-- The behavior you want can be described in a few sentences
-- You do not need perfect consistency across hundreds of variations
-- You are prototyping and iterating quickly
-- You are using a hosted API and cannot modify the model
+Бери prompt engineering, когда:
+- Сценариев мало и они чётко описаны
+- Нужное поведение укладывается в несколько предложений
+- Идеальная ровность на сотнях вариаций не нужна
+- Ты набрасываешь прототип и быстро крутишь идеи
+- Модель на чужом API, веса не поменять
 
-Prompt engineering can achieve remarkable results. A well written system
-prompt can make a base chat model behave like a domain expert for
-medical questions or a creative writing coach or a code reviewer. The
-technique improves as base models get better. Each generation of models
-requires less prompting to achieve the same results.
+Prompt engineering умеет удивлять. Хорошо написанный system prompt
+может заставить базовую чат-модель вести себя как специалист по
+медицинским вопросам, или как тренер по текстам, или как ревьюер кода.
+Приём становится сильнее, когда базы лучше. Каждое новое поколение
+моделей просит меньше prompting на тот же результат.
 
 ```python
-# Prompt engineering example
+# Пример prompt engineering
 system_prompt = """
 You are a helpful medical assistant. Always:
 - Use simple language a patient can understand
@@ -61,39 +60,40 @@ full_prompt = f"{system_prompt}\n\nPatient: {user_question}\nAssistant:"
 response = model.generate(full_prompt)
 ```
 
-The prompt does all the work. The model is unchanged. Different prompts
-can be used for different use cases. A medical prompt for health
-questions. A legal prompt for contract review. A creative prompt for
-story generation. All running on the same base model.
+Всю работу делает prompt. Модель не менялась. На разные сценарии —
+разные prompt. Медицинский — на вопросы про здоровье. Юридический — на
+разбор договора. Творческий — на рассказ. Всё крутится на одной базе.
 
-## When to fine-tune
+## Когда нужен fine-tuning
 
-Prompt engineering has limits. Long prompts consume context window
-space. Complex behaviors are hard to describe in words. Some patterns
-are easier to demonstrate than to explain. Prompt injection attacks can
-override system prompts. Consistency across thousands of query
-variations is hard to guarantee.
+У prompt engineering есть потолок. Длинные prompt жрут окно контекста.
+Сложное поведение словами описать трудно. Некоторые закономерности
+проще показать, чем объяснить. Атаки prompt injection могут перебить
+system prompt. Ровность на тысячах вариаций запроса гарантировать трудно.
 
-Fine-tuning addresses these limits. The model learns the desired
-behavior from examples. The context window is free for the actual
-user input. The behavior is encoded in the weights and cannot be
-overridden by a cleverly crafted user message. The consistency comes
-from thousands of training examples covering every edge case.
+Fine-tuning закрывает эти дыры. Модель учит нужное поведение на
+примерах. Окно контекста свободно под настоящий ввод пользователя.
+Поведение сидит в весах, его не перебить хитро составленным сообщением.
+Ровность приходит из тысяч учебных примеров, которые закрывают крайние
+случаи.
 
-Use fine-tuning when:
-- You have hundreds or thousands of examples of the desired behavior
-- The behavior is too complex to describe in a prompt
-- You need the context window for user input not instructions
-- You need consistent behavior that cannot be prompt injected
-- You are serving the model in production at scale
+Бери fine-tuning, когда:
+- Есть сотни или тысячи примеров нужного поведения
+- Поведение слишком сложное, чтобы уложить в prompt
+- Окно контекста нужно под ввод пользователя, не под инструкции
+- Нужно ровное поведение, которое не сломает prompt injection
+- Модель крутится в проде на масштабе
+
+LoRA (Low-Rank Adaptation) — низкоранговые адаптеры. Rank r — ранг —
+здесь 16.
 
 ```python
-# Fine-tuning example with LoRA
+# Пример fine-tuning с LoRA
 training_data = [
     {"symptom": "headache and dizziness", "response": "These symptoms can have many causes..."},
     {"symptom": "chest pain", "response": "Chest pain should be evaluated by a doctor immediately..."},
     {"symptom": "sore throat", "response": "A sore throat is often caused by a viral infection..."},
-    # ... hundreds more examples
+    # ... ещё сотни примеров
 ]
 
 model = load_base_model()
@@ -105,81 +105,83 @@ for example in training_data:
     loss = compute_loss(model, prompt, response)
     loss.backward()
 
-# Now the model responds medically without any prompt instructions
+# Теперь модель отвечает по-медицински без инструкций в prompt
 response = model.generate("Patient: My head hurts and I feel dizzy.\nAssistant:")
 ```
 
-After fine-tuning the model produces medical responses without needing
-a system prompt. The behavior is in the weights. The context window is
-free for the patient's detailed description of symptoms.
+После fine-tuning модель выдаёт медицинские ответы без system prompt.
+Поведение в весах. Окно контекста свободно под подробное описание
+симптомов.
 
-## The cost comparison
+## Сравнение цены
 
-| Aspect | Prompt Engineering | Fine-Tuning |
+| Сторона | Prompt engineering | Fine-tuning |
 |---|---|---|
-| Time to implement | Minutes | Hours to days |
-| Cost | Free (API costs per query) | GPU time + data collection |
-| Expertise needed | Writing skills | ML engineering skills |
-| Consistency | Varies with prompt phrasing | Consistent across variations |
-| Context window used | 200 to 2000 tokens for prompt | 0 tokens for instructions |
-| Vulnerability to injection | High | Low |
-| Iteration speed | Instant | Hours per experiment |
-| Model dependency | Must redo for each model | Adapter transfers between models |
+| Время на запуск | Минуты | Часы или дни |
+| Цена | Бесплатно (API берёт за запрос) | Время GPU + сбор данных |
+| Что нужно уметь | Писать тексты | Инженерия ML |
+| Ровность | Пляшет от формулировки prompt | Ровно на разных формулировках |
+| Окно контекста | 200–2000 токенов на prompt | 0 токенов на инструкции |
+| Уязвимость к injection | Высокая | Низкая |
+| Скорость итераций | Сразу | Часы на эксперимент |
+| Привязка к модели | На каждую модель заново | Adapter (адаптер) переносится между моделями |
 
-## The hybrid approach
+Один файл адаптера можно пробовать на соседних базах, пока архитектура
+совместима.
 
-Most production systems use both. Fine-tuning teaches the model the
-core behavior. Prompt engineering handles the situation specific
-details that change with each query.
+## Смешанный путь
 
-```
-Fine-tuning: teaches the model to be a medical assistant
-Prompt: adds patient specific context, recent lab results, medication list
-
-Fine-tuning: teaches the model to review Python code
-Prompt: adds the specific code to review, coding standards, context
-
-Fine-tuning: teaches the model to write in a brand voice
-Prompt: adds the specific topic, target audience, desired length
-```
-
-The fine-tuned model provides the foundation. The prompt provides the
-specifics. Together they are more effective than either alone.
-
-## The decision flowchart
+Большинство прод-систем берёт оба. Fine-tuning учит модель ядру
+поведения. Prompt engineering закрывает детали ситуации, которые меняются
+от запроса к запросу.
 
 ```
-Do you have a few use cases and need results today?
-  → Prompt engineer
+Fine-tuning: учит модель быть медицинским ассистентом
+Prompt: добавляет контекст пациента, свежие анализы, список лекарств
 
-Do you need consistent behavior across thousands of user inputs?
+Fine-tuning: учит модель ревьюить код на Python
+Prompt: добавляет конкретный код, стандарты, контекст
+
+Fine-tuning: учит модель писать голосом бренда
+Prompt: добавляет тему, аудиторию, нужную длину
+```
+
+Дообученная модель даёт фундамент. Prompt даёт конкретику. Вместе они
+сильнее, чем каждый по отдельности.
+
+## Блок-схема решения
+
+```
+Сценариев мало, результат нужен сегодня?
+  → Prompt engineering
+
+Нужно ровное поведение на тысячах вводов пользователя?
   → Fine-tune
 
-Can you describe the desired behavior clearly in words?
-  → Prompt engineer
+Нужное поведение чётко описывается словами?
+  → Prompt engineering
 
-Is the behavior hard to describe but easy to demonstrate with examples?
+Поведение трудно описать, но легко показать примерами?
   → Fine-tune
 
-Are you using a hosted API and cannot modify the model?
-  → Prompt engineer
+Модель на чужом API, веса не поменять?
+  → Prompt engineering
 
-Do you have a dataset of good responses for your use case?
+Есть набор хороших ответов под твой сценарий?
   → Fine-tune
 
-Is each query unique with specific context the model needs?
-  → Prompt engineer
+Каждый запрос уникален и несёт свой контекст, без которого модели не обойтись?
+  → Prompt engineering
 
-Do you need to prevent users from overriding instructions?
+Нужно, чтобы пользователь не перебил инструкции?
   → Fine-tune
 ```
 
-## What you need to remember
+## Что запомнить
 
-Prompt engineering and fine-tuning are complementary. Prompt
-engineering is fast and flexible and changes with every query.
-Fine-tuning is slow and consistent and lives in the model's weights.
-Start with prompt engineering. Move to fine-tuning when you need
-consistency or scale or resistance to injection attacks. Most
-production systems combine both: fine-tuned models with task specific
-prompts.
+Prompt engineering и fine-tuning дополняют друг друга. Prompt
+engineering быстрый и гибкий и меняется с каждым запросом. Fine-tuning
+медленный и ровный и живёт в весах модели. Начинай с prompt
+engineering. Переходи на fine-tuning, когда нужна ровность, или масштаб,
+или защита от injection. Большинство прод-систем совмещает оба:
+дообученные модели плюс prompt под задачу.

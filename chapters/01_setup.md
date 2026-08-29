@@ -1,151 +1,151 @@
-# Chapter 1 — Setup & Tooling
+# Глава 1 — Установка и инструменты
 
-## What You Need to Know Before We Start
+## Что нужно знать, прежде чем начнём
 
-### "What is Python, really?"
+### «А что такое Python, если по-честному?»
 
-Python is just a **language for telling the computer what to do**. You write instructions in a `.py` file, and Python "reads" them and executes them one by one. If you've written any Python before — even just `print("hello")` — you're ready.
+Python — это просто **язык, на котором ты говоришь компьютеру, что делать**. Пишешь инструкции в файл `.py`, Python их «читает» и выполняет по одной. Если ты уже когда-нибудь писал на Python — хотя бы `print("hello")` — ты готов.
 
-### "What is a GPU and why do I need one?"
+### «Что такое GPU и зачем он мне?»
 
-**Analogy:** Imagine you need to paint 10,000 tiny tiles.
+**Аналогия:** представь, что надо раскрасить 10 000 крошечных плиток.
 
-- A **CPU** is like a master artist who paints tiles ONE at a time — precise but slow.
-- A **GPU** is like 10,000 art students who each paint ONE tile simultaneously — faster, even though each student is "dumber" than the master.
+- **CPU** — как мастер-художник: красит плитки ПО ОДНОЙ. Точно, но медленно.
+- **GPU** — как 10 000 студентов: каждый красит ОДНУ плитку одновременно. Быстрее, хотя каждый студент «глупее» мастера.
 
-Training neural networks involves millions of **identical, independent math operations** (matrix multiplications). GPUs have thousands of small cores designed exactly for this. A GPU can be 50-100x faster than CPU for training.
+Обучение нейросетей — это миллионы **одинаковых независимых операций** (умножение матриц). У GPU тысячи маленьких ядер ровно под это. На обучении GPU бывает в 50–100 раз быстрее CPU.
 
-**Do you absolutely need a GPU?** No — our tiny test model will run on CPU, just very slowly (minutes vs hours). For real training, a GPU is essential.
+**GPU обязателен?** Нет — наша крошечная тестовая модель поедет и на CPU, просто очень медленно (минуты против часов). Для настоящего обучения GPU нужен.
 
-| Your Hardware | What You Can Train | Approximate Speed |
+| Твоё железо | Что потянешь | Примерная скорость |
 |---|---|---|
-| CPU only | Tiny model (4 layers, 256 dims) | Hours |
-| Apple M1/M2/M3 | Small model (12 layers, 768 dims) | Hours |
-| RTX 3060/4060 (12GB) | GPT-2 small (124M params) | Few hours |
-| RTX 3090/4090 (24GB) | GPT-2 medium (350M) | Few hours |
-| A100 (80GB) | GPT-2 large (774M) | Hours |
+| Только CPU | Крошечная модель (4 слоя, 256 dims) | Часы |
+| Apple M1/M2/M3 | Маленькая модель (12 слоёв, 768 dims) | Часы |
+| RTX 3060/4060 (12GB) | GPT-2 small (124M params) | Несколько часов |
+| RTX 3090/4090 (24GB) | GPT-2 medium (350M) | Несколько часов |
+| A100 (80GB) | GPT-2 large (774M) | Часы |
 
-### "What is a virtual environment?"
+### «Что такое виртуальное окружение?»
 
-A virtual environment (`venv`) is like a **clean, empty kitchen** just for this project. Without it, you'd be mixing your project's ingredients (Python packages) with everything else on your computer — leading to conflicts when two projects need different versions of the same package.
+Виртуальное окружение (`venv` — venv, виртуальное окружение) — это **чистая пустая кухня** только под этот проект. Без неё ты мешаешь ингредиенты проекта (пакеты Python) со всем остальным на компьютере — и ловишь конфликты, когда два проекта хотят разные версии одного пакета.
 
 ```bash
-# Create a clean kitchen
+# Создать чистую кухню
 python -m venv gpt_env
 
-# Step into it
+# Зайти в неё
 source gpt_env/bin/activate          # Mac/Linux
-# OR:
+# ИЛИ:
 gpt_env\Scripts\activate             # Windows
 
-# Now pip install only affects this kitchen
-# To leave: type `deactivate`
+# Теперь pip install трогает только эту кухню
+# Выйти: набери `deactivate`
 ```
 
-### "What is pip?"
+### «Что такое pip?»
 
-`pip` is Python's **package installer**. It downloads code other people have written (libraries) from the internet and installs them into your environment. Think of it as an "app store" for Python code.
+`pip` — это **установщик пакетов** в Python. Качает чужой код (библиотеки) из интернета и ставит его в твоё окружение. Как «магазин приложений», только для кода на Python.
 
-### "What is PyTorch?"
+### «Что такое PyTorch?»
 
-PyTorch is the framework we'll use to build our neural network. It provides:
+PyTorch — фреймворк, на котором мы соберём нейросеть. Он даёт:
 
-| PyTorch Feature | What It Does | Analogy |
+| Фича PyTorch | Что делает | Аналогия |
 |---|---|---|
-| `torch.Tensor` | Multi-dimensional arrays | Like NumPy arrays, but can live on GPU |
-| `torch.nn.Module` | Building blocks for networks | LEGO pieces you snap together |
-| `torch.optim` | Algorithms that update weights | The "learning" part of machine learning |
-| `autograd` | Automatic gradient calculation | Does calculus for you automatically |
-| `DataLoader` | Feeds data efficiently | A conveyor belt delivering training data |
+| `torch.Tensor` | Многомерные массивы | Как массивы NumPy, только могут жить на GPU |
+| `torch.nn.Module` | Кирпичики для сетей | Детали LEGO, которые щёлкаешь вместе |
+| `torch.optim` | Алгоритмы, которые обновляют веса | Та самая «учёба» в machine learning |
+| `autograd` | Автоматический подсчёт градиента | Делает за тебя матан |
+| `DataLoader` | Кормит данные без лишней суеты | Конвейер, который подвозит данные для обучения |
 
-## Installation — Step by Step
+## Установка — шаг за шагом
 
 ```bash
-# Step 1: Create the virtual environment
+# Шаг 1: создать виртуальное окружение
 python -m venv gpt_env
 
-# Step 2: Activate it
+# Шаг 2: активировать
 source gpt_env/bin/activate          # Mac/Linux
 # gpt_env\Scripts\activate           # Windows
 
-# Step 3: Install PyTorch (choose the right one)
-# For CPU only (default, works everywhere):
+# Шаг 3: поставить PyTorch (выбери свой вариант)
+# Только CPU (дефолт, работает везде):
 pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
 
-# For Apple Silicon (M1/M2/M3):
+# Для Apple Silicon (M1/M2/M3):
 # pip install torch torchvision torchaudio
 
-# For NVIDIA GPU (CUDA 11.8):
+# Для NVIDIA GPU (CUDA 11.8):
 # pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
 
-# For NVIDIA GPU (CUDA 12.1 - newer cards like RTX 40 series):
+# Для NVIDIA GPU (CUDA 12.1 — новые карты вроде RTX 40 series):
 # pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 
-# Step 4: Install remaining packages
+# Шаг 4: остальные пакеты
 pip install tiktoken datasets numpy matplotlib
 
-# Step 5: Verify everything works
+# Шаг 5: проверить, что всё живое
 python -c "import torch; print(f'PyTorch {torch.__version__}'); print(f'CUDA available: {torch.cuda.is_available()}')"
 ```
 
-## What Each Library Does (In Detail)
+## Что делает каждая библиотека (подробно)
 
-| Library | What It Does | Why We Need It |
+| Библиотека | Что делает | Зачем она нам |
 |---|---|---|
-| **torch** | Core PyTorch: tensors, GPU ops, autograd | The foundation — everything else builds on this |
-| **tiktoken** | Fast BPE tokenizer from OpenAI | Same tokenizer GPT-3.5/4 use. Written in Rust, extremely fast |
-| **datasets** (HuggingFace) | Downloads + caches training data | Saves us from manually downloading and parsing Wikipedia |
-| **numpy** | Fast numerical arrays on CPU | For quick data manipulation (though PyTorch handles most) |
-| **matplotlib** | Creates charts and graphs | To visualize our training loss — is the model learning? |
-| **math** (built-in) | sqrt, sin, cos, pi | Mathematical constants for positional encoding |
-| **time** (built-in) | Measure elapsed time | Track training speed in tokens/second |
-| **os** (built-in) | Create directories, save files | Save model checkpoints so we don't lose progress |
+| **torch** | Ядро PyTorch: тензоры, операции на GPU, autograd | Фундамент — всё остальное стоит на этом |
+| **tiktoken** | Быстрый BPE-токенизатор от OpenAI (BPE — Byte Pair Encoding, алгоритм склейки частых пар) | Тот же токенизатор, что у GPT-3.5/4. Написан на Rust, очень быстрый |
+| **datasets** (HuggingFace) | Качает и кэширует данные для обучения | Не надо руками скачивать и парсить Wikipedia |
+| **numpy** | Быстрые числовые массивы на CPU | Для быстрых проверок данных (тяжёлую работу всё равно делает PyTorch) |
+| **matplotlib** | Графики и картинки | Смотреть на training loss — лосс, ошибку обучения: модель вообще учится? |
+| **math** (встроенный) | sqrt, sin, cos, pi | Константы для позиционного кодирования (`positional encoding` — метка, на каком месте стоит слово) |
+| **time** (встроенный) | Замерять время | Скорость обучения в токенах в секунду (`token` — токен, кусок текста, с которым работает модель) |
+| **os** (встроенный) | Папки, сохранение файлов | Сохранять чекпоинты модели (`checkpoint` — чекпоинт, снимок весов), чтобы не потерять прогресс |
 
-## Our Complete Import Block
+## Наш полный блок импортов
 
 ```python
-# ===== WHAT: Standard Python libraries =====
-import math              # WHY: sqrt(), sin(), cos() for positional encoding math
-import time              # WHY: measure training speed (tokens per second)
-import os                # WHY: create directories, save/load model checkpoint files
-from dataclasses import dataclass  # WHY: clean config class — no messy dictionaries
+# ===== ЧТО: стандартные библиотеки Python =====
+import math              # ЗАЧЕМ: sqrt(), sin(), cos() — математика позиционного кодирования
+import time              # ЗАЧЕМ: мерить скорость обучения (токенов в секунду)
+import os                # ЗАЧЕМ: создавать папки, сохранять/гружать чекпоинты модели
+from dataclasses import dataclass  # ЗАЧЕМ: чистый класс конфига — без каши из словарей
 
-# ===== WHAT: NumPy — the CPU array library =====
-import numpy as np       # WHY: fast numerical operations on CPU arrays
-                         #      (mostly used for quick data checks, not heavy lifting)
+# ===== ЧТО: NumPy — библиотека массивов на CPU =====
+import numpy as np       # ЗАЧЕМ: быстрые числовые операции на массивах CPU
+                         #      (в основном для быстрых проверок данных, не для тяжёлой работы)
 
-# ===== WHAT: PyTorch — the neural network framework =====
-import torch             # WHY: core library — tensors, GPU support, autograd
-import torch.nn as nn               # WHY: neural network building blocks:
-                                     #      Linear (dense layers), Embedding (lookup tables),
-                                     #      Dropout (regularization), ModuleList (stacking layers)
-import torch.nn.functional as F     # WHY: stateless functions used inside forward():
-                                     #      softmax (convert to probabilities),
-                                     #      cross_entropy (measure prediction error),
-                                     #      silu (SwiGLU activation function)
-from torch.utils.data import Dataset, DataLoader  # WHY: efficient data pipeline
-#                                  Dataset = define how to load one sample
-#                                  DataLoader = batch them, shuffle, prefetch
+# ===== ЧТО: PyTorch — фреймворк для нейросетей =====
+import torch             # ЗАЧЕМ: ядро — тензоры, GPU, autograd
+import torch.nn as nn               # ЗАЧЕМ: кирпичики нейросети:
+                                     #      Linear (плотные слои), Embedding (таблицы поиска),
+                                     #      Dropout (dropout — случайно выключаем нейроны), ModuleList (стопка слоёв)
+import torch.nn.functional as F     # ЗАЧЕМ: функции без состояния внутри forward():
+                                     #      softmax (превратить в вероятности),
+                                     #      cross_entropy (кросс-энтропия — померить ошибку предсказания),
+                                     #      silu (активация SwiGLU)
+from torch.utils.data import Dataset, DataLoader  # ЗАЧЕМ: нормальный пайплайн данных
+#                                  Dataset = как загрузить один пример
+#                                  DataLoader = собрать в батч (batch — пачка примеров), перемешать, подгрузить заранее
 
-# ===== WHAT: tiktoken — OpenAI's fast BPE tokenizer =====
-import tiktoken          # WHY: same Byte Pair Encoding tokenizer as GPT-3.5/GPT-4
-                         #      Written in Rust, ~100x faster than pure Python tokenizers
-                         #      Handles 50K+ vocabulary efficiently
+# ===== ЧТО: tiktoken — быстрый BPE-токенизатор от OpenAI =====
+import tiktoken          # ЗАЧЕМ: тот же Byte Pair Encoding токенизатор, что у GPT-3.5/GPT-4
+                         #      Написан на Rust, ~в 100 раз быстрее чистого Python
+                         #      Нормально держит словарь на 50K+
 
-# ===== WHAT: HuggingFace datasets — download training text =====
-from datasets import load_dataset    # WHY: one line to download WikiText-103
-                                     #      Handles caching (only downloads once),
-                                     #      streaming (for datasets too big for disk),
-                                     #      and format conversion automatically
+# ===== ЧТО: HuggingFace datasets — скачать текст для обучения =====
+from datasets import load_dataset    # ЗАЧЕМ: одной строкой скачать WikiText-103
+                                     #      Кэш (качает один раз),
+                                     #      стриминг (если датасет не влезает на диск),
+                                     #      конвертация формата — всё само
 
-# ===== WHAT: matplotlib — plot loss curves =====
-import matplotlib.pyplot as plt      # WHY: visualize training progress
-                                     #      Is the loss going down? Is it plateauing?
-                                     #      A picture is worth 1,000 log lines
+# ===== ЧТО: matplotlib — рисовать кривые лосса =====
+import matplotlib.pyplot as plt      # ЗАЧЕМ: видеть, как идёт обучение
+                                     #      Лосс падает? Застрял на плато?
+                                     #      Картинка стоит тысячи строк логов
 
-# ===== WHAT: Quick verification =====
-# WHY: Always test your environment before writing 500 lines of code.
-#      A missing import now saves hours of debugging later.
+# ===== ЧТО: быстрая проверка =====
+# ЗАЧЕМ: всегда проверяй окружение, прежде чем писать 500 строк кода.
+#      Потерянный импорт сейчас экономит часы отладки потом.
 print("All imports ready!")
 print(f"PyTorch version: {torch.__version__}")
 print(f"CUDA available:  {torch.cuda.is_available()}")
@@ -154,7 +154,7 @@ if torch.cuda.is_available():
     print(f"GPU Memory:      {torch.cuda.get_device_properties(0).total_mem / 1e9:.1f} GB")
 ```
 
-**Expected output (with GPU):**
+**Ожидаемый вывод (с GPU):**
 ```
 All imports ready!
 PyTorch version: 2.1.0
@@ -163,29 +163,29 @@ GPU:             NVIDIA GeForce RTX 3090
 GPU Memory:      24.0 GB
 ```
 
-**Expected output (CPU only):**
+**Ожидаемый вывод (только CPU):**
 ```
 All imports ready!
 PyTorch version: 2.1.0
 CUDA available:  False
 ```
 
-If you see the GPU output, you're ready to train. If you see CPU only, training will work — just slower. Either way, let's continue.
+Видишь вывод про GPU — можно учить. Только CPU — обучение тоже поедет, просто медленнее. В любом случае идём дальше.
 
 ---
 
-## How to Think About the Rest of This Guide
+## Как читать остальной гайд
 
-Every chapter follows this pattern:
+Каждая глава устроена так:
 
-1. **Analogy** — Explain the concept in plain English (like teaching a 5-year-old)
-2. **Math** — Show the actual formulas and why they work
-3. **Code** — Every single line annotated with WHAT it does and WHY
-4. **Visual** — Diagram or worked example showing data flowing through
+1. **Аналогия** — идея на пальцах, как пятилетке
+2. **Математика** — настоящие формулы и почему они работают
+3. **Код** — каждая строка с пометками ЧТО и ЗАЧЕМ
+4. **Картинка** — схема или разобранный пример, как данные текут сквозь модель
 
-If you ever feel lost, go back to the analogy. If the code feels overwhelming, focus on the WHAT/WHY comments — they're designed to be read top-to-bottom like a story.
+Потерялся — вернись к аналогии. Код давит — читай комментарии ЧТО/ЗАЧЕМ сверху вниз, как рассказ.
 
 ---
 
-**Previous:** [Chapter 0 — Overview](00_overview.md)
-**Next:** [Chapter 2 — Tokenization](02_tokenization.md)
+**Назад:** [Глава 0 — Обзор](00_overview.md)
+**Дальше:** [Глава 2 — Токенизация](02_tokenization.md)

@@ -1,191 +1,149 @@
-# KV Cache: Making Text Generation Fast
+# KV cache: чтобы генерация текста была быстрой
 
-## What is it
+## Что это
 
-The KV cache stores the Key and Value vectors from all previous
-tokens during text generation. When the model generates the next
-token it reuses these stored vectors instead of recomputing them
-from scratch. This makes generation hundreds of times faster.
+`KV cache` — память ключей и значений: старые токены не пересчитываем. На генерации текста кэш хранит векторы Key и Value всех прошлых токенов. Когда модель пишет следующий токен, она берёт уже посчитанные векторы, а не считает их заново с нуля. Генерация становится в сотни раз быстрее.
 
-Think of it like writing a long email. Without a KV cache you
-would reread the entire email from the start every time you typed
-a new word. With a KV cache you remember everything you already
-wrote and only think about the new word. The difference in
-effort is enormous.
+`token` — токен, кусок текста, с которым работает модель. `attention` — внимание: модель решает, на какие слова смотреть. Q/K/V — `Query`, `Key`, `Value` (запрос, ключ, значение).
 
-## Where is it used
+Как писать длинное письмо. Без KV cache ты каждый раз, когда ставишь новое слово, перечитываешь письмо с самого начала. С кэшем ты помнишь, что уже написал, и думаешь только про новое слово. Разница в работе огромная.
 
-The KV cache lives inside the attention layer. Every attention
-head in every transformer block has its own cache. For a twelve
-block model with twelve heads there are one hundred and forty
-four separate caches. Each stores the Keys and Values for every
-token generated so far.
+## Где живёт
+
+KV cache живёт внутри слоя attention. У каждой головы attention в каждом блоке Transformer свой кэш. У модели из двенадцати блоков и двенадцати голов — сто сорок четыре отдельных кэша. Каждый хранит Key и Value всех токенов, которые уже сгенерированы.
 
 ```
-Text generation without cache:
-  For each new token:
-    Run the ENTIRE sequence through all layers
-    This recomputes K and V for every past token
-    Time grows quadratically with sequence length
+Генерация без кэша:
+  На каждый новый токен:
+    Прогнать ВСЮ последовательность через все слои
+    Заново посчитать K и V для каждого прошлого токена
+    Время растёт как квадрат длины
 
-Text generation with cache:
-  For each new token:
-    Only compute K and V for the new token
-    Append to cache
-    Reuse cached K and V for all past tokens
-    Time grows linearly with sequence length
+Генерация с кэшем:
+  На каждый новый токен:
+    Посчитать K и V только для нового токена
+    Дописать в кэш
+    Старые K и V взять из кэша
+    Время растёт линейно с длиной
 ```
 
-## Why we need it
+## Зачем
 
-The attention formula is Q times K transpose. The Q matrix has
-one row per token. The K matrix has one row per token. If we have
-five hundred tokens we multiply a five hundred by sixty four
-matrix by a sixty four by five hundred matrix. That is already
-some work.
+Формула attention: Q умножить на K транспонированное. В матрице Q одна строка на токен. В матрице K одна строка на токен. Пятьсот токенов — умножаем матрицу 500×64 на матрицу 64×500. Уже работа.
 
-Without a cache we would do this multiplication from scratch for
-every new token. When the sequence is one token long we do one
-comparison. When it is two tokens long we do two comparisons for
-token zero and two for token one. When it is five hundred tokens
-long we do five hundred comparisons for each of the five hundred
-tokens. The total work grows with the square of the sequence
-length. This is painfully slow.
+Без кэша это умножение каждый новый токен считаешь с нуля. Один токен — одно сравнение. Два токена — два сравнения для токена ноль и два для токена один. Пятьсот токенов — пятьсот сравнений на каждый из пятисот токенов. Работа растёт как квадрат длины. Это мучительно медленно.
 
-With a cache we only compute the comparisons involving the new
-token. Token five hundred compares itself against all five hundred
-previous tokens. That is five hundred new comparisons. Not five
-hundred squared. The cached Keys save us from recomputing the old
-comparisons that have not changed.
+С кэшем считаем только сравнения, в которых участвует новый токен. Токен пятьсот сравнивает себя со всеми пятьюстами предыдущими. Это пятьсот новых сравнений. Не пятьсот в квадрате. Закэшированные Key избавляют от пересчёта старых сравнений, которые не менялись.
 
-### The speed numbers
+### Цифры по скорости
 
 ```
-Sequence length 100:
-  Without cache: 100² = 10,000 comparisons per generation step
-  With cache:    100 comparisons per generation step
-  Speedup: 100×
+Длина 100:
+  Без кэша: 100² = 10 000 сравнений на шаг генерации
+  С кэшем:  100 сравнений на шаг
+  Ускорение: в 100 раз
 
-Sequence length 1000:
-  Without cache: 1,000² = 1,000,000 comparisons
-  With cache:    1,000 comparisons
-  Speedup: 1,000×
+Длина 1000:
+  Без кэша: 1 000² = 1 000 000 сравнений
+  С кэшем:  1 000 сравнений
+  Ускорение: в 1 000 раз
 ```
 
-For a long conversation with thousands of tokens the KV cache
-makes the difference between waiting seconds and waiting minutes
-for each new word.
+В длинном разговоре на тысячи токенов KV cache — разница между секундами и минутами ожидания каждого нового слова.
 
-## When was it invented
+## Когда придумали
 
-The KV cache was described in the original transformer paper in
-2017. It was not an optimization added later. It was part of the
-design from the beginning. The authors knew that autoregressive
-generation would be painfully slow without it. Every transformer
-implementation since 2017 uses some form of KV cache.
+KV cache описан в оригинальной статье Transformer в 2017. Это не оптимизация потом. Это часть чертежа с первого дня. Авторы знали: авторегрессивная генерация без кэша будет мучительно медленной. Каждая реализация Transformer с 2017 крутит какой-то вид KV cache.
 
-## How it works step by step
+## Как это работает, шаг за шагом
 
-### Step 1: the first token
+### Шаг 1: первый токен
 
-We have a prompt that is five tokens long. The model processes
-all five tokens in parallel during a prefill step.
+Промпт из пяти токенов. Модель гоняет все пять параллельно на шаге prefill.
 
 ```
 Prefill:
-  Tokens: [The, cat, sat, on, the]
-  K cache for head 0: store K for all 5 tokens  (5 × 64 matrix)
-  V cache for head 0: store V for all 5 tokens  (5 × 64 matrix)
-  ... repeat for all 12 heads ...
+  Токены: [The, cat, sat, on, the]
+  K-кэш головы 0: сохранить K всех 5 токенов  (матрица 5 × 64)
+  V-кэш головы 0: сохранить V всех 5 токенов  (матрица 5 × 64)
+  ... то же для всех 12 голов ...
 ```
 
-This initial step is expensive but it only happens once.
+Этот первый шаг дорогой, но он один.
 
-### Step 2: generating the next token
+### Шаг 2: пишем следующий токен
 
-The model predicts that the next token is *mat*. We append *mat*
-to the sequence. Now we have six tokens.
-
-```
-Generation step 1:
-  New token: [mat]
-  Compute K for "mat" only: (1 × 64 matrix)
-  Compute V for "mat" only: (1 × 64 matrix)
-  Full K cache: 5 old rows + 1 new row = 6 × 64 matrix
-  Full V cache: 5 old rows + 1 new row = 6 × 64 matrix
-  Compute Q for "mat" only: (1 × 64 matrix)
-  Attention scores: Q_mat × K_full^T = 1 × 6 comparisons
-  Only the new token's Q was computed. Old Q values are not needed.
-```
-
-We computed only one new Key one new Value and one new Query. The
-attention scores for *mat* are computed against all six tokens
-because *mat* needs to attend to everything that came before. But
-the attention scores for *The* and *cat* and *sat* are not
-recomputed. They do not change. Why would they. Their context has
-not changed. Only the new token has new context to process.
-
-### Step 3: memory growth
-
-For each new token we add one row to every K cache and every V
-cache. The cache grows linearly with the sequence length.
+Модель угадала, что следующий токен — *mat*. Дописываем *mat*. Теперь токенов шесть.
 
 ```
-Memory for a GPT-2 Small model generating 1000 tokens:
-
-K cache: 12 layers × 12 heads × 1000 tokens × 64 dims × 2 bytes (bfloat16)
-       = 18,432,000 bytes
-       = 17.6 MB
-
-V cache: same as K cache = 17.6 MB
-
-Total KV cache: 35.2 MB
+Шаг генерации 1:
+  Новый токен: [mat]
+  Считаем K только для "mat": (матрица 1 × 64)
+  Считаем V только для "mat": (матрица 1 × 64)
+  Полный K-кэш: 5 старых строк + 1 новая = матрица 6 × 64
+  Полный V-кэш: 5 старых строк + 1 новая = матрица 6 × 64
+  Считаем Q только для "mat": (матрица 1 × 64)
+  Оценки attention: Q_mat × K_full^T = 1 × 6 сравнений
+  Посчитан только Q нового токена. Старые Q не нужны.
 ```
 
-Thirty five megabytes is nothing for a modern GPU. But remember
-this is GPT-2 Small with only twelve layers and 768 dimensions.
+Посчитали один новый Key, один новый Value, один новый Query. Оценки attention для *mat* считаются против всех шести токенов: *mat* должен смотреть на всё, что было до него. Но оценки для *The*, *cat* и *sat* не пересчитываем. Они не меняются. С чего бы. Их контекст тот же. Новый контекст есть только у нового токена.
+
+### Шаг 3: память растёт
+
+На каждый новый токен в каждый K-кэш и каждый V-кэш добавляется одна строка. Кэш растёт линейно с длиной последовательности.
 
 ```
-Memory for a GPT-3 Large model generating 1000 tokens:
+Память GPT-2 Small на 1000 токенов:
 
-K cache: 96 layers × 96 heads × 1000 tokens × 128 dims × 2 bytes
-       = 2,359,296,000 bytes
-       = 2.2 GB
+K-кэш: 12 слоёв × 12 голов × 1000 токенов × 64 изм. × 2 байта (bfloat16)
+      = 18 432 000 байт
+      = 17.6 МБ
 
-V cache: same as K cache = 2.2 GB
+V-кэш: как K-кэш = 17.6 МБ
 
-Total KV cache: 4.4 GB
+Весь KV cache: 35.2 МБ
 ```
 
-Now the cache is a significant portion of GPU memory. For long
-conversations spanning thousands of tokens the KV cache can
-become the dominant memory consumer. This is one reason why
-running large models at long context lengths requires enormous
-amounts of VRAM.
+Тридцать пять мегабайт для современной GPU — ерунда. Но это GPT-2 Small: двенадцать слоёв, 768 измерений.
 
-## A simplified code sketch
+```
+Память большой GPT-3 на 1000 токенов:
 
-This is not production code but it shows the idea.
+K-кэш: 96 слоёв × 96 голов × 1000 токенов × 128 изм. × 2 байта
+      = 2 359 296 000 байт
+      = 2.2 ГБ
+
+V-кэш: как K-кэш = 2.2 ГБ
+
+Весь KV cache: 4.4 ГБ
+```
+
+Теперь кэш — заметная доля памяти GPU. В длинных разговорах на тысячи токенов KV cache может жрать больше всего. Поэтому большие модели на длинном контексте требуют огромный VRAM.
+
+## Набросок кода
+
+Это не боевой код. Это идея.
 
 ```python
 class AttentionWithCache:
     def __init__(self):
-        self.k_cache = None  # Will hold accumulated K values
-        self.v_cache = None  # Will hold accumulated V values
+        self.k_cache = None  # ЧТО: накопленные K
+        self.v_cache = None  # ЧТО: накопленные V
 
     def forward(self, x, use_cache=False):
         q, k, v = self.qkv_proj(x)
 
         if use_cache and self.k_cache is not None:
-            # Append new K and V to cache
+            # ЧТО: дописываем новые K и V к кэшу
             k = torch.cat([self.k_cache, k], dim=2)
             v = torch.cat([self.v_cache, v], dim=2)
 
-        # Update cache for next step
+        # ЧТО: обновляем кэш к следующему шагу
         self.k_cache = k
         self.v_cache = v
 
-        # Normal attention computation
+        # ЧТО: обычный attention
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
         weights = F.softmax(scores, dim=-1)
         return weights @ v
@@ -195,39 +153,20 @@ class AttentionWithCache:
         self.v_cache = None
 ```
 
-The key idea is on lines eleven and twelve. Instead of throwing
-away the old K and V we append the new ones. The cache grows over
-time. At the start of a new conversation we reset the cache to
-empty.
+Главное — строки с `torch.cat`. Старые K и V не выкидываем, дописываем новые. Кэш растёт. В начале нового разговора кэш сбрасываем в пустоту.
 
-## The tradeoff
+`softmax` — превращает числа в вероятности, сумма = 1.
 
-KV cache trades memory for speed. We accept that generation will
-use more GPU memory in exchange for making each step much faster.
-For most real world applications this is a good trade. Memory is
-relatively cheap compared to the user's patience waiting for
-each word to appear.
+## Цена
 
-However for very long sequences the memory cost becomes
-prohibitive. Researchers have developed techniques like grouped
-query attention and multi query attention that reduce the number
-of K and V heads. Fewer heads means a smaller cache. These
-techniques are standard in modern models like LLaMA 2 and Mistral.
+KV cache меняет память на скорость. Генерация жрёт больше GPU-памяти — зато каждый шаг гораздо быстрее. Для большинства живых задач это хорошая сделка. Память дешевле терпения человека, который ждёт каждое слово.
 
-## What you need to remember
+На очень длинных последовательностях память становится неподъёмной. Поэтому придумали grouped query attention и multi query attention: меньше голов K и V. Меньше голов — меньше кэш. Это стандарт в современных моделях вроде LLaMA 2 и Mistral.
 
-The KV cache stores previously computed Keys and Values so they
-do not need to be recomputed for each new token. This changes the
-complexity of text generation from quadratic to linear in the
-sequence length. For a thousand token sequence this is a thousand
-times speedup.
+## Что запомнить
 
-The cost is memory. The cache grows with the sequence length and
-the model size. For small models the memory cost is negligible.
-For large models at long context lengths the cache can consume
-tens of gigabytes.
+KV cache хранит уже посчитанные Key и Value, чтобы не считать их заново на каждый новый токен. Сложность генерации текста падает с квадратичной до линейной по длине. На тысяче токенов это ускорение в тысячу раз.
 
-Without a KV cache text generation would be slow enough that
-chatbots would be unusable. Every response would take minutes
-instead of seconds. The cache is a necessary optimization for
-any real world deployment.
+Цена — память. Кэш растёт с длиной последовательности и размером модели. У маленьких моделей цена почти ноль. У больших моделей на длинном контексте кэш может сожрать десятки гигабайт.
+
+Без KV cache генерация была бы настолько медленной, что чат-боты были бы непригодны. Каждый ответ — минуты, не секунды. Кэш — обязательная оптимизация для любого живого деплоя.

@@ -1,56 +1,54 @@
-# How a GPT Really Works: The Complete Story
+# Как на самом деле устроен GPT: вся история
 
-This is the story of a language model. Not just one part. Not just one
-step. The whole thing. From a text file on a hard drive to a machine
-that can write poetry and answer questions and generate code. Every
-single piece. Every single decision. Every single number.
+Это история языковой модели. Не одного куска. Не одного шага.
+Целиком. От текстового файла на диске до машины, которая пишет стихи,
+отвечает на вопросы и генерирует код. Каждый кусок. Каждое решение.
+Каждое число.
 
-We will build a GPT from scratch. We will train it. We will watch it
-learn. We will run it. By the end you will understand every line of
-code in every file. This story assumes you know Python. Nothing else.
-
----
-
-## Part 1: What Are We Building
-
-A GPT is a next word predictor. That is it. That is the whole thing.
-You give it some words. It guesses what word comes next. Then it takes
-that guess and guesses the next word. Then the next. Eventually it has
-written a paragraph or a poem or a legal document or a recipe for
-chocolate cake. But underneath it is always just guessing one word at
-a time.
-
-The model has about 150 million knobs. Each knob is a number. Training
-means finding the right numbers for all 150 million knobs so that the
-model's guesses match what a human would write. Once those numbers are
-found the model can write text that is sometimes indistinguishable from
-human writing.
-
-How do we find those numbers. We show the model sentences from the
-internet. Billions of sentences. For each sentence we hide the last word
-and ask the model to guess it. When it guesses wrong we figure out which
-knobs to turn and in which direction to make the guess better next time.
-We repeat this billions of times. The knobs slowly converge to values
-that capture the patterns of human language.
-
-The architecture of the model determines which patterns it can capture.
-A bigger model can capture more patterns. A better architecture can
-capture more patterns with the same number of knobs. Our architecture
-is the same one used by LLaMA 3 and Mistral and Qwen. It represents the
-best publicly documented design for language models as of 2025.
+Мы соберём GPT с нуля. Обучим. Посмотрим, как она учится. Запустим.
+К концу ты поймёшь каждую строку кода в каждом файле. Эта история
+считает, что ты знаешь Python. Больше ничего.
 
 ---
 
-## Part 2: The Data
+## Часть 1: Что мы собираем
 
-Before we can train a model we need text. Lots of text. Billions of
-words. For this project we will use Wikipedia because it is freely
-available and well written and covers almost every topic humans have
-thought about.
+GPT — предсказатель следующего слова. Вот и всё. Вся штука целиком.
+Ты даёшь ей слова. Она угадывает, какое слово дальше. Потом берёт
+эту догадку и угадывает следующее. Потом ещё. В какой-то момент она
+написала абзац, или стихотворение, или юридический документ, или рецепт
+шоколадного торта. А под капотом она всегда просто угадывает по одному
+слову.
 
-Wikipedia can be downloaded as a single XML file or accessed through the
-HuggingFace datasets library. The datasets library handles downloading
-and caching so we do not have to manage the raw files ourselves.
+У модели около 150 миллионов ручек. Каждая ручка — число. Обучение
+значит найти правильные числа для всех 150 миллионов ручек, чтобы
+догадки модели совпадали с тем, что написал бы человек. Когда числа
+найдены, модель пишет текст, который иногда не отличить от человеческого.
+
+Как найти эти числа. Показываем модели предложения из интернета.
+Миллиарды предложений. В каждом прячем последнее слово и просим модель
+угадать. Когда она ошибается, выясняем, какие ручки крутить и в какую
+сторону, чтобы в следующий раз угадать лучше. Повторяем это миллиарды
+раз. Ручки медленно сходятся к значениям, которые ловят закономерности
+человеческого языка.
+
+Архитектура модели решает, какие закономерности она вообще может
+поймать. Большая модель ловит больше. Лучшая архитектура ловит больше
+при том же числе ручек. Наша архитектура — та же, что у LLaMA 3,
+Mistral и Qwen. Это лучший публично описанный дизайн языковых моделей
+на 2025 год.
+
+---
+
+## Часть 2: Данные
+
+Прежде чем учить модель, нужен текст. Много текста. Миллиарды слов.
+Для этого проекта возьмём Wikipedia — она бесплатная, хорошо написана
+и покрывает почти всё, о чём люди думали.
+
+Wikipedia можно скачать одним XML-файлом или достать через библиотеку
+HuggingFace datasets. Библиотека сама качает и кэширует — сырыми
+файлами возиться не нужно.
 
 ```python
 from datasets import load_dataset
@@ -59,27 +57,29 @@ dataset = load_dataset("wikitext", "wikitext-103-raw-v1", split="train")
 texts = [item["text"] for item in dataset if item["text"].strip()]
 ```
 
-The WikiText-103 dataset contains about 29000 Wikipedia articles. They
-have been lightly processed to remove markup and metadata. What remains
-is clean flowing English text. Exactly what we need.
+Набор WikiText-103 содержит около 29000 статей Wikipedia. Их слегка
+почистили: убрали разметку и метаданные. Остался чистый текучий
+английский. Именно то, что нужно.
 
-But we cannot feed raw text to a neural network. Neural networks eat
-numbers. We need to convert our text into numbers first.
+Но сырой текст в нейронную сеть не скормишь. Нейронные сети едят
+числа. Сначала нужно превратить текст в числа.
 
 ---
 
-## Part 3: Tokenization . Text Becomes Numbers
+## Часть 3: Tokenization. Текст становится числами
 
-The conversion from text to numbers is called tokenization. The
-algorithm we use is Byte Pair Encoding. BPE for short. It was invented
-in 1994 for data compression and repurposed for language models in 2016.
+Превращение текста в числа называется tokenization (токенизация —
+нарезка текста на куски). Алгоритм — Byte Pair Encoding. Коротко BPE.
+Его придумали в 1994 для сжатия данных и в 2016 приспособили для
+языковых моделей.
 
-The idea is simple in concept. Start with every character as its own
-token. Find the most common pair of adjacent tokens in the training
-data. Merge them into a new token. Repeat until you have 50000 tokens.
+Идея простая. Начни с того, что каждый символ — свой token (токен —
+кусок текста после нарезки). Найди самую частую пару соседних токенов
+в данных обучения. Слей их в новый token. Повторяй, пока не наберётся
+50000 токенов.
 
-Let us see how this works on a tiny example. Imagine our training data
-contains only four words with spaces marked as unders.
+Посмотрим на крошечном примере. Представь, что в данных обучения
+всего четыре слова, пробелы помечены подчёркиванием.
 
 ```
 l o w _
@@ -88,12 +88,12 @@ l o w e s t _
 l o w e s t _
 ```
 
-Each letter and underscore is a separate token. We have nine tokens
-total. The alphabet is small. The model would need many tokens to
-represent even a short sentence. So we merge.
+Каждая буква и подчёркивание — отдельный token. Всего девять токенов.
+Алфавит маленький. Модели понадобилось бы много токенов даже на короткое
+предложение. Поэтому сливаем.
 
-The most common pair is l and o. They appear together four times in the
-word low. We create a new token lo. Now our text is shorter.
+Самая частая пара — l и o. Они стоят вместе четыре раза в слове low.
+Создаём новый token lo. Текст стал короче.
 
 ```
 lo w _
@@ -102,9 +102,8 @@ lo w e s t _
 lo w e s t _
 ```
 
-We have ten tokens. We keep merging. The next most common pair is lo and
-w. They appear together four times. We create low. Now our text is even
-shorter.
+Теперь десять токенов. Продолжаем сливать. Следующая самая частая
+пара — lo и w. Они вместе четыре раза. Создаём low. Текст ещё короче.
 
 ```
 low _
@@ -113,19 +112,19 @@ low e s t _
 low e s t _
 ```
 
-We continue. After many rounds of merging our vocabulary contains useful
-pieces like low and er and est and the space marker. Now the word lowest
-which is not in our original training data can still be represented as
-low plus est. Two tokens instead of six characters. Compression and
-generalization in one step.
+Продолжаем. После многих раундов слияния в словаре появляются полезные
+куски вроде low, er, est и маркера пробела. Теперь слово lowest,
+которого не было в исходных данных, всё равно можно записать как
+low плюс est. Два токена вместо шести символов. Сжатие и обобщение
+одним шагом.
 
-Real BPE tokenizers like GPT-2 use 50000 merges. They start from all
-256 possible byte values as the base alphabet. This means they can
-tokenize any text in any language that can be represented as bytes which
-is all text. The 50000 merges capture the most common patterns across
-billions of words. The result is a vocabulary that can represent common
-words as single tokens and rare words as sequences of a few tokens and
-completely unseen words as sequences of individual byte tokens.
+Настоящие BPE-токенизаторы вроде GPT-2 делают 50000 слияний. Стартовый
+алфавит — все 256 возможных значений байта. Значит, они могут нарезать
+любой текст на любом языке, который записывается байтами, то есть любой
+текст. 50000 слияний ловят самые частые паттерны по миллиардам слов.
+В итоге словарь представляет частые слова одним токеном, редкие —
+цепочкой из нескольких, а совсем невиданные — цепочкой из отдельных
+байтовых токенов.
 
 ```python
 import tiktoken
@@ -136,121 +135,118 @@ tokens = tokenizer.encode(text)
 print(tokens)  # [464, 3797, 3332, 319, 262, 2603, 13]
 ```
 
-Seven tokens. Each token is an integer between 0 and 50256. These
-integers are the only thing the model ever sees. The raw text is gone.
-The model lives in a world of integers.
+Семь токенов. Каждый token — целое от 0 до 50256. Это единственное,
+что модель когда-либо видит. Сырого текста больше нет. Модель живёт
+в мире целых чисел.
 
-The tokenizer has one special token that deserves attention. Token
-50256 is the end of text marker. It is placed between every document
-in the training data. Without it the model would think that the last
-sentence of one Wikipedia article flows naturally into the first
-sentence of the next. The end of text token is the model's signal that
-one thought has ended and a new unrelated thought has begun.
+У токенизатора есть один особый token, о котором стоит сказать отдельно.
+Token 50256 — маркер конца текста. Его ставят между каждыми двумя
+документами в данных обучения. Без него модель решила бы, что последнее
+предложение одной статьи Wikipedia естественно перетекает в первое
+предложение следующей. Токен конца текста — сигнал модели: одна мысль
+кончилась, началась новая, не связанная с предыдущей.
 
-Every token has a unique ID. Token 464 is always The with a capital T.
-Token 3797 is always cat. Token 13 is always a period. These mappings
-are fixed. They never change during training. The tokenizer is not
-part of the neural network. It is a preprocessing step with its own
-separate algorithm.
+У каждого токена уникальный ID. Token 464 всегда The с заглавной T.
+Token 3797 всегда cat. Token 13 всегда точка. Эти соответствия
+фиксированы. Во время обучения они не меняются. Tokenizer — не часть
+нейронной сети. Это шаг предобработки со своим отдельным алгоритмом.
 
-But these integer IDs are just labels. The number 3797 has no
-mathematical relationship to the number 2603. The model cannot learn
-meaningful patterns from these raw integers. We need to give each
-token a richer representation. We need embeddings.
+Но эти целые ID — просто ярлыки. Число 3797 никак математически не
+связано с числом 2603. Модель не выучит осмысленные закономерности
+из сырых целых. Нужно дать каждому токену более богатое представление.
+Нужны embeddings.
 
 ---
 
-## Part 4: Embeddings . Numbers Become Meaning
+## Часть 4: Embeddings. Числа становятся смыслом
 
-An embedding is a vector of floating point numbers that captures the
-meaning of a token. For our model each token gets a vector of 768
-numbers. Token 3797 gets 768 numbers. Token 2603 gets 768 numbers.
-Every one of the 50257 tokens gets its own row in a giant lookup table
-of shape 50257 by 768.
+Embedding (эмбеддинг) — вектор чисел с плавающей точкой, который ловит
+смысл токена. В нашей модели каждый token получает вектор из 768 чисел.
+Token 3797 получает 768 чисел. Token 2603 получает 768 чисел. Каждый
+из 50257 токенов получает свою строку в огромной таблице поиска формы
+50257 на 768.
 
 ```python
 embedding_table = torch.nn.Embedding(50257, 768)
 ```
 
-This table is just a matrix. Row 3797 is the embedding for cat. Row 2603
-is the embedding for mat. When the model needs the vector for token 3797
-it just reads row 3797 from the table. No multiplication. No activation
-function. Just a memory lookup.
+Эта таблица — просто матрица. Строка 3797 — embedding для cat. Строка
+2603 — embedding для mat. Когда модели нужен вектор токена 3797, она
+просто читает строку 3797 из таблицы. Никакого умножения. Никакой
+функции активации. Просто чтение из памяти.
 
-At initialization every row is filled with random numbers drawn from a
-normal distribution with mean 0 and standard deviation 0.02. This means
-most values are between -0.04 and 0.04. At this moment cat and dog have
-no special relationship. They are just two random rows in a random
-table. Every token is equally random.
+При инициализации каждая строка заполнена случайными числами из
+нормального распределения со средним 0 и стандартным отклонением 0.02.
+Значит, большинство значений лежит между −0.04 и 0.04. В этот момент
+у cat и dog нет особой связи. Это просто две случайные строки в
+случайной таблице. Каждый token одинаково случаен.
 
-Training changes this. Over billions of training steps the rows are
-updated. Tokens that appear in similar contexts get pushed toward
-similar values. Tokens that appear in different contexts get pushed
-apart. After training the embedding for cat will be very close to the
-embedding for dog. Both will be far from the embedding for democracy.
-The space organizes itself into neighborhoods of meaning.
+Обучение это меняет. За миллиарды шагов строки обновляются. Токены,
+которые встречаются в похожих контекстах, толкают друг к другу.
+Токены из разных контекстов толкают врозь. После обучения embedding
+для cat будет очень близко к embedding для dog. Оба будут далеко от
+embedding для democracy. Пространство само складывается в кварталы
+смысла.
 
 ```
-cat    = [ 0.34, -0.12,  0.78, -0.56, ...]  (768 numbers)
-dog    = [ 0.31, -0.15,  0.81, -0.52, ...]  (very similar to cat)
-democracy = [ 0.89, 0.67, -0.23,  0.91, ...]  (completely different)
+cat    = [ 0.34, -0.12,  0.78, -0.56, ...]  (768 чисел)
+dog    = [ 0.31, -0.15,  0.81, -0.52, ...]  (очень похож на cat)
+democracy = [ 0.89, 0.67, -0.23,  0.91, ...]  (совсем другой)
 ```
 
-The embedding table is the largest single component in the model. It has
-50257 rows times 768 columns equals about 38.6 million numbers. That is
-roughly a quarter of all the parameters in our model. Those 38.6
-million numbers encode everything the model knows about what words mean.
+Таблица embedding — самый большой одиночный кусок модели. 50257 строк
+на 768 столбцов — около 38.6 миллиона чисел. Это примерно четверть
+всех параметров нашей модели. Эти 38.6 миллиона чисел кодируют всё,
+что модель знает о том, что значат слова.
 
 ---
 
-## Part 5: Positional Encoding . The Model Learns Order
+## Часть 5: Positional Encoding. Модель учит порядок
 
-The transformer reads all tokens at once. There is no left to right
-processing. No step by step recurrence. Every token is processed
-simultaneously. This is a strength because it is fast and parallelizable.
-But it is also a problem because the model has no way to know which
-token came first and which came last.
+Transformer читает все токены сразу. Нет обработки слева направо.
+Нет пошаговой рекуррентности. Каждый token обрабатывается одновременно.
+Это сила: быстро и параллелится. Но это и проблема: модель не знает,
+какой token был первым, какой последним.
 
-Consider two sentences. The dog bit the man. The man bit the dog. Same
-words. Different order. Completely different meaning. If the model
-treated every token independently it could not distinguish these
-sentences. The meaning would be scrambled.
+Два предложения. The dog bit the man. The man bit the dog. Те же слова.
+Другой порядок. Совсем другой смысл. Если модель обрабатывала бы каждый
+token независимо, она не отличила бы эти предложения. Смысл перемешался
+бы.
 
-We need to stamp each token with its position. Tell the model where in
-the sentence this token sits. The modern way to do this is called Rotary
-Position Embeddings. RoPE for short. It was introduced in 2021 and
-adopted by LLaMA in 2023. Every major model since uses it.
+Нужно штамповать каждый token его позицией. Сказать модели, где в
+предложении этот token сидит. Современный способ называется Rotary
+Position Embeddings. Коротко RoPE (поворотные позиционные эмбеддинги).
+Его представили в 2021, LLaMA взяла в 2023. С тех пор его используют
+все крупные модели.
 
-Instead of ADDING a position number to the embedding RoPE ROTATES the
-query and key vectors by an angle that depends on the position. The
-rotation preserves the vector's magnitude so it does not change the
-meaning of the word. But the rotation changes the direction so the
-attention dot product between two words becomes a function of their
-distance apart.
+Вместо того чтобы ПРИБАВЛЯТЬ номер позиции к embedding, RoPE ПОВОРАЧИВАЕТ
+векторы query и key на угол, который зависит от позиции. Поворот
+сохраняет длину вектора — смысл слова не меняется. Но направление
+меняется, и скалярное произведение attention между двумя словами
+становится функцией расстояния между ними.
 
 ```
-Word at position 1: rotated by angle θ₁
-Word at position 4: rotated by angle θ₄
+Слово на позиции 1: повёрнуто на угол θ₁
+Слово на позиции 4: повёрнуто на угол θ₄
 
-Attention score between them:
+Оценка attention между ними:
 Q₁ · K₄ = original_dot × cos(θ₁ - θ₄) + cross_term × sin(θ₁ - θ₄)
 
-The result depends on (θ₁ - θ₄) which is a function of (4 - 1) = 3
-steps apart. Not on positions 1 and 4 themselves. Only on the distance.
+Результат зависит от (θ₁ - θ₄), а это функция от (4 - 1) = 3
+шагов между ними. Не от позиций 1 и 4 самих по себе. Только от расстояния.
 ```
 
-This is the key insight. RoPE makes attention depend on relative
-position. Words three steps apart always get the same rotational
-relationship regardless of whether they appear at positions 0 and 3 or
-positions 497 and 500. The transformer cares about how far apart two
-words are not about where they sit in absolute terms.
+В этом суть. RoPE заставляет attention зависеть от относительной
+позиции. Слова через три шага всегда получают одно и то же поворотное
+отношение — хоть на позициях 0 и 3, хоть на 497 и 500. Transformer
+заботится о том, насколько далеко два слова друг от друга, а не о том,
+где они сидят в абсолютных координатах.
 
-The angles are precomputed and stored. Each pair of dimensions rotates
-at a different speed. The first pair of dimensions rotates fastest and
-captures local word order. The last pair rotates slowest and captures
-long range position. This multi scale approach means the model has both
-fine grained local position information and coarse grained global
-position information.
+Углы заранее посчитаны и сложены. Каждая пара измерений крутится
+с разной скоростью. Первая пара крутится быстрее всех и ловит локальный
+порядок слов. Последняя крутится медленнее всех и ловит дальнюю позицию.
+Многомасштабный приём: у модели есть и мелкая локальная информация
+о порядке, и грубая глобальная.
 
 ```python
 # Precompute rotation angles for every position
@@ -263,55 +259,52 @@ cos_cached = emb.cos()
 sin_cached = emb.sin()
 ```
 
-During the forward pass we look up the precomputed cosine and sine
-values for each position and apply the rotation. The rotation formula
-for each pair of dimensions (x₀, x₁) at position p is:
+На прямом проходе мы берём заранее посчитанные косинус и синус для
+каждой позиции и применяем поворот. Формула поворота для каждой пары
+измерений (x₀, x₁) на позиции p:
 
 ```
 x₀' = x₀ × cos(θ_p) - x₁ × sin(θ_p)
 x₁' = x₀ × sin(θ_p) + x₁ × cos(θ_p)
 ```
 
-This is a standard 2D rotation. Applied to every pair of dimensions in
-the query and key vectors. The values are not rotated because position
-information is only needed for deciding WHICH tokens to attend to not
-for the content of the tokens themselves.
+Обычный 2D-поворот. Применяется к каждой паре измерений в векторах
+query и key. Value не крутят: информация о позиции нужна только чтобы
+решить, на КАКИЕ токены смотреть, а не для содержимого самих токенов.
 
 ---
 
-## Part 6: Attention . The Core Mechanism
+## Часть 6: Attention. Главный механизм
 
-Attention is the heart of the transformer. Everything else is support
-infrastructure. The embedding layer feeds attention. The feed forward
-network refines attention's output. The normalization layers keep
-attention stable. But attention is where the model actually understands
-relationships between words.
+Attention (внимание) — сердце transformer. Всё остальное — обвязка.
+Слой embedding кормит внимание. Сеть feed-forward уточняет его выход.
+Слои нормализации держат его стабильным. Но именно в attention модель
+по-настоящему понимает связи между словами.
 
-### The intuition
+### Интуиция
 
-Imagine you are reading a long sentence. Some words are more important
-than others for understanding what is happening. If the sentence is The
-cat that had been sitting on the mat for three hours finally stretched
-and yawned you need to connect stretched and yawned with cat across
-twelve intervening words. Your brain does this automatically. Attention
-does it mathematically.
+Представь, что читаешь длинное предложение. Для понимания происходящего
+одни слова важнее других. Если предложение такое: The cat that had been
+sitting on the mat for three hours finally stretched and yawned — нужно
+связать stretched и yawned с cat через двенадцать слов между ними.
+Мозг делает это сам. Attention делает это математикой.
 
-For every word in the sentence the model creates three vectors. A Query
-vector that asks what am I looking for. A Key vector that says what do
-I have to offer. A Value vector that holds my actual content. Every word
-compares its Query against every other word's Key. Words with high match
-scores get more attention. Their Values are weighted more heavily in the
-output.
+Для каждого слова в предложении модель создаёт три вектора. Вектор
+Query (Q — запрос), который спрашивает: чего я ищу. Вектор Key
+(K — ключ), который говорит: что я могу предложить. Вектор Value
+(V — значение), который держит моё настоящее содержимое. Каждое слово
+сравнивает свой Query с Key каждого другого слова. Слова с высоким
+совпадением получают больше внимания. Их Value сильнее весят в выходе.
 
-### The computation step by step
+### Вычисление шаг за шагом
 
-Let us trace through attention for a concrete sentence. Our sentence is
-The cat sat on the mat. Seven tokens. We will look at one attention head
-with a head dimension of 64.
+Проследим attention на конкретном предложении. Наше предложение —
+The cat sat on the mat. Семь токенов. Смотрим одну голову attention
+с размерностью головы 64.
 
-The input to attention is a matrix of shape 7 by 768. Seven tokens each
-represented by 768 numbers. We project this matrix into three new
-matrices of shape 7 by 64. One for Query. One for Key. One for Value.
+Вход в attention — матрица формы 7 на 768. Семь токенов, каждый
+представлен 768 числами. Мы проецируем эту матрицу в три новые матрицы
+формы 7 на 64. Одна для Query. Одна для Key. Одна для Value.
 
 ```
 Q = input @ W_q  (7 × 768 @ 768 × 64 = 7 × 64)
@@ -319,31 +312,31 @@ K = input @ W_k  (7 × 768 @ 768 × 64 = 7 × 64)
 V = input @ W_v  (7 × 768 @ 768 × 64 = 7 × 64)
 ```
 
-The weight matrices W_q W_k and W_v are learned during training. They
-are what make each attention head different. Different heads learn
-different projections that capture different linguistic patterns.
+Матрицы весов W_q, W_k и W_v учатся во время обучения. Именно они
+делают каждую голову attention другой. Разные головы учат разные
+проекции и ловят разные языковые паттерны.
 
-Next we apply RoPE to the Query and Key vectors. This stamps each
-query and key with its position information.
+Дальше применяем RoPE к векторам Query и Key. Это штампует каждый
+query и каждый key информацией о позиции.
 
 ```
 Q = RoPE(Q, seq_len=7)
 K = RoPE(K, seq_len=7)
 ```
 
-Now we compute the attention scores. The score between token i and
-token j is the dot product of Query i with Key j.
+Теперь считаем оценки attention. Оценка между токеном i и токеном j —
+скалярное произведение Query i на Key j.
 
 ```
 scores = Q @ K^T / sqrt(64)
 ```
 
-The result is a 7 by 7 matrix. Each row is a token acting as query. Each
-column is a token acting as key. The value at row i column j is how much
-token i wants to attend to token j.
+Результат — матрица 7 на 7. Каждая строка — token в роли query.
+Каждый столбец — token в роли key. Значение в строке i, столбце j —
+насколько token i хочет смотреть на token j.
 
 ```
-scores matrix (before mask):
+матрица оценок (до маски):
 
          The    cat    sat    on     the    mat    .
 The      0.42   0.15   0.08  -0.03  -0.11   0.02  -0.18
@@ -355,17 +348,17 @@ mat     -0.12  -0.01   0.15   0.41   0.52   0.58   0.11
 .       -0.22  -0.15  -0.08   0.12   0.18   0.22   0.48
 ```
 
-Look at the row for sat (row index 2). It has a high score for cat
-(0.78) and moderate scores for on (0.31) and mat (0.28). Sat wants to
-pay attention to its subject and its prepositional phrase. It cares
-less about itself (0.15) and the period (0.05). This pattern emerged
-from the learned weights W_q and W_k and from the positional rotation.
+Смотри строку sat (индекс строки 2). Высокая оценка у cat (0.78) и
+умеренные у on (0.31) и mat (0.28). Sat хочет смотреть на своё
+подлежащее и на предложный оборот. Сам на себя ему почти всё равно
+(0.15), на точку — ещё меньше (0.05). Этот паттерн вырос из выученных
+весов W_q и W_k и из позиционного поворота.
 
-Now we apply the causal mask. Tokens cannot see the future. The upper
-right triangle of the matrix is set to negative infinity.
+Теперь накладываем causal mask. Токены не видят будущее. Верхний
+правый треугольник матрицы ставят в минус бесконечность.
 
 ```
-scores matrix (after mask):
+матрица оценок (после маски):
 
          The    cat    sat    on     the    mat    .
 The      0.42  -inf   -inf   -inf   -inf   -inf   -inf
@@ -377,11 +370,12 @@ mat     -0.12  -0.01   0.15   0.41   0.52   0.58  -inf
 .       -0.22  -0.15  -0.08   0.12   0.18   0.22   0.48
 ```
 
-After softmax negative infinity becomes zero. The scores become
-attention weights that sum to one for each row.
+После softmax (софтмакс — перевод оценок в доли, которые в сумме дают 1)
+минус бесконечность становится нулём. Оценки становятся весами attention,
+которые в каждой строке суммируются в единицу.
 
 ```
-attention weights matrix (after softmax):
+матрица весов attention (после softmax):
 
          The    cat    sat    on     the    mat    .
 The      1.00   0.00   0.00   0.00   0.00   0.00   0.00
@@ -393,96 +387,92 @@ mat      0.04   0.05   0.08   0.17   0.24   0.30   0.00
 .        0.03   0.04   0.05   0.08   0.11   0.14   0.28
 ```
 
-Look at the row for on (row index 3). It attends 25 percent to itself
-and 22 percent to sat and 20 percent to the and 15 percent to mat. A
-balanced distribution across the preceding tokens. The word on is a
-preposition that connects everything around it. It needs context from
-every nearby word.
+Смотри строку on (индекс строки 3). Она смотрит на себя на 25 процентов,
+на sat на 22, на the на 20, на mat на 15. Ровное распределение по
+предшествующим токенам. Слово on — предлог, который связывает всё вокруг.
+Ему нужен контекст от каждого соседнего слова.
 
-Look at the row for The (row index 0). It attends 100 percent to itself.
-There is nothing before it. The word The has no context. It must rely
-entirely on its own meaning. This is always true for the first token in
-every sequence.
+Смотри строку The (индекс строки 0). Она смотрит на себя на 100 процентов.
+Перед ней ничего нет. У слова The нет контекста. Ему остаётся опираться
+только на свой смысл. Так всегда у первого токена в любой последовательности.
 
-Finally we use these weights to mix the Value vectors.
+Наконец этими весами смешиваем векторы Value.
 
 ```
 output = attention_weights @ V
 
-For token sat (row 2):
+Для токена sat (строка 2):
 new_sat = 0.18 × V_The + 0.35 × V_cat + 0.10 × V_sat
 ```
 
-The new vector for sat now contains information from The and cat
-weighted by how much sat cares about them. The original meaning of sat
-is still there via self attention (10 percent) but it has been enriched
-with context from the subject of the sentence.
+Новый вектор sat теперь несёт информацию из The и cat, взвешенную тем,
+насколько sat о них заботится. Исходный смысл sat всё ещё здесь через
+self-attention (10 процентов), но его обогатили контекстом подлежащего
+предложения.
 
-This entire computation happens 12 times in parallel for 12 heads. Each
-head has its own W_q W_k and W_v matrices. Each head learns different
-attention patterns. After all heads have computed their outputs we
-concatenate them back together into a single 768 dimensional vector and
-project through a final linear layer.
+Всё это вычисление происходит 12 раз параллельно для 12 голов. У каждой
+головы свои матрицы W_q, W_k и W_v. Каждая голова учит свои паттерны
+attention. Когда все головы посчитали выходы, мы склеиваем их обратно
+в один 768-мерный вектор и проецируем через финальный линейный слой.
 
 ```
 all_heads = torch.cat([head_0, head_1, ..., head_11], dim=-1)  # 12 × 64 = 768
 output = all_heads @ W_o  # 768 @ 768 = 768
 ```
 
-The output projection W_o mixes information between heads. Each head
-operated independently. Now they share their discoveries. The grammar
-head tells the pronoun resolution head what it found. The position head
-tells the semantic head about word distances. The mixed output is richer
-than any single head's contribution.
+Выходная проекция W_o смешивает информацию между головами. Каждая голова
+работала сама по себе. Теперь они делятся находками. Грамматическая
+голова рассказывает голове разрешения местоимений, что нашла. Позиционная
+голова рассказывает семантической про расстояния между словами.
+Смешанный выход богаче вклада любой одной головы.
 
 ---
 
-## Part 7: RMSNorm . Keeping Numbers Under Control
+## Часть 7: RMSNorm. Держим числа в узде
 
-Before attention and before the feed forward network we normalize the
-input. Normalization keeps the numbers at a consistent scale as they
-flow through dozens of layers.
+Перед attention и перед сетью feed-forward мы нормализуем вход.
+Нормализация держит числа на одном масштабе, пока они текут через
+десятки слоёв.
 
-We use RMSNorm. It is simpler and faster than the older LayerNorm. It
-computes the root mean square of a vector and divides every element by
-it. The result always has RMS equal to 1.0.
+Мы используем RMSNorm (нормализация по среднеквадратичному). Он проще
+и быстрее старого LayerNorm. Считает корень из среднего квадратов
+вектора и делит на него каждый элемент. У результата RMS всегда равен
+1.0.
 
 ```
 rms = sqrt(mean(x²))
 output = x / rms × weight
 ```
 
-The weight is a learned parameter. One weight per dimension. It starts
-at 1.0 and learns during training. It lets the model amplify important
-dimensions and suppress unimportant ones while keeping the overall
-magnitude stable.
+Вес — выучиваемый параметр. Один вес на измерение. Стартует с 1.0 и
+учится во время обучения. Позволяет модели усиливать важные измерения
+и глушить неважные, держа общую величину стабильной.
 
-Without normalization the outputs of attention and feed forward layers
-would grow without bound. After twelve layers some values might be a
-thousand times larger than others. The softmax in the next attention
-layer would become a one hot vector. Gradients would vanish. Training
-would fail.
+Без нормализации выходы слоёв attention и feed-forward росли бы без
+границ. После двенадцати слоёв одни значения могли бы быть в тысячу
+раз больше других. Softmax в следующем слое attention стал бы one-hot
+вектором. Градиенты исчезли бы. Обучение сломалось бы.
 
-With normalization every layer gets clean well scaled inputs. The tower
-of twelve blocks stays straight. The model trains smoothly.
+С нормализацией каждый слой получает чистый, хорошо масштабированный
+вход. Башня из двенадцати блоков стоит прямо. Модель учится ровно.
 
 ---
 
-## Part 8: SwiGLU . The Gated Feed Forward Network
+## Часть 8: SwiGLU. Сеть feed-forward с вентилем
 
-After attention every token has mixed information from all other tokens.
-But the mixing was linear. Attention is just a weighted sum. Weighted
-sums are not enough to capture the complexity of language. We need non
-linear processing.
+После attention у каждого токена перемешана информация со всех остальных.
+Но смешивание было линейным. Attention — просто взвешенная сумма.
+Взвешенных сумм мало, чтобы поймать сложность языка. Нужна нелинейная
+обработка.
 
-The feed forward network provides this non linearity. It processes each
-token independently with the same learned weights. Each token gets the
-same transformation applied to its unique vector.
+Сеть feed-forward даёт эту нелинейность. Она обрабатывает каждый token
+независимо, одними и теми же выученными весами. Каждый token получает
+одно и то же преобразование, приложенное к его уникальному вектору.
 
-Our feed forward network uses SwiGLU. SwiGLU is a gated activation. It
-splits the computation into two paths. One path produces values. The
-other path produces gates. The gates control how much of each value
-passes through.
+Наша сеть feed-forward использует SwiGLU (gated-активация: один путь
+считает значения, другой — вентиль). Вычисление расщепляется на два
+пути. Один путь производит значения. Другой — вентили. Вентили решают,
+сколько каждого значения пропустить.
 
 ```
 h = input @ W₁  (768 → 3072)  # value path
@@ -490,93 +480,91 @@ g = input @ W₂  (768 → 3072)  # gate path
 output = (SiLU(h) × g) @ W₃  (3072 → 768)  # combine and project
 ```
 
-The expansion from 768 to 3072 gives the network room to transform
-information. In the wider middle layer the network can represent more
-complex patterns. The contraction back to 768 forces it to compress
-those patterns into a dense representation.
+Раздувание с 768 до 3072 даёт сети место преобразовать информацию.
+В широком среднем слое сеть может представить более сложные паттерны.
+Сжатие обратно в 768 заставляет спрессовать эти паттерны в плотное
+представление.
 
-The SiLU activation on the value path provides smooth non linearity.
-Unlike ReLU which has a sharp corner at zero SiLU is smooth everywhere.
-This makes gradients flow better during training. The gate path has no
-activation. It can output any real number. A gate of zero blocks the
-information. A gate of one passes it through unchanged. A gate of two
-amplifies it. The model learns which inputs should be amplified and
-which should be suppressed.
+Активация SiLU на пути значений даёт гладкую нелинейность. В отличие
+от ReLU, у которого острый угол в нуле, SiLU гладкая везде. Градиентам
+во время обучения течь легче. У пути вентиля нет активации. Он может
+выдать любое вещественное число. Вентиль ноль блокирует информацию.
+Вентиль один пропускает без изменений. Вентиль два усиливает. Модель
+учится, какие входы усиливать, какие глушить.
 
-The gate learns context dependent filtering. When the token is a verb
-the gate might amplify dimensions related to action and suppress
-dimensions related to objects. When the token is a noun it might do the
-opposite. The same network weights apply to every token but the behavior
-differs because each token's vector leads to different gate values.
+Вентиль учит фильтрацию, зависящую от контекста. Когда token — глагол,
+вентиль может усилить измерения про действие и заглушить измерения про
+предметы. Когда token — существительное, может сделать наоборот. Одни
+и те же веса сети применяются к каждому токену, но поведение разное,
+потому что вектор каждого токена даёт разные значения вентиля.
 
-SwiGLU has three weight matrices instead of the two that a standard
-feed forward network would have. The extra matrix is for the gate. This
-adds about 28 million parameters to our model compared to a standard
-FFN. Every one of those parameters contributes to better performance.
-The gating mechanism is why SwiGLU outperforms ReLU and GELU at scale.
+У SwiGLU три матрицы весов вместо двух, которые были бы у обычной
+сети feed-forward. Лишняя матрица — для вентиля. Это добавляет около
+28 миллионов параметров по сравнению со стандартным FFN. Каждый из
+этих параметров работает на лучшее качество. Механизм вентиля — вот
+почему SwiGLU обходит ReLU и GELU на масштабе.
 
 ---
 
-## Part 9: The Residual Connection . The Gradient Highway
+## Часть 9: Residual-связь. Шоссе для градиента
 
-Every sublayer has a residual connection. The attention output is added
-to the attention input. The feed forward output is added to the feed
-forward input.
+У каждого подслоя есть residual (остаточная связь). Выход attention
+прибавляется к входу attention. Выход feed-forward прибавляется к входу
+feed-forward.
 
 ```
 x = x + attention(norm(x))
 x = x + ffn(norm(x))
 ```
 
-These plus signs are the most important operators in the entire model.
-Without them deep transformers cannot be trained. The gradients would
-vanish. The early layers would never learn.
+Эти плюсы — самые важные операторы во всей модели. Без них глубокие
+transformer не обучаются. Градиенты исчезли бы. Ранние слои никогда
+бы не научились.
 
-Here is why. When the model makes a prediction and computes the loss it
-sends a gradient backward through the network. This gradient tells each
-weight how to change to reduce the loss. The gradient flows backward
-through each layer in reverse order. At each layer it is multiplied by
-the derivative of that layer's function. If the derivative is smaller
-than one the gradient shrinks. After propagating backward through twelve
-layers the gradient at the first layer is the product of eleven numbers
-that are each less than one.
+Вот почему. Когда модель делает предсказание и считает loss, она
+посылает градиент назад по сети. Этот градиент говорит каждому весу,
+как измениться, чтобы уменьшить ошибку. Градиент течёт назад через
+каждый слой в обратном порядке. На каждом слое его умножают на
+производную функции этого слоя. Если производная меньше единицы,
+градиент сжимается. После прохода назад через двенадцать слоёв
+градиент на первом слое — произведение одиннадцати чисел, каждое
+из которых меньше единицы.
 
 ```
 gradient_at_layer_1 = gradient_at_layer_12 × d₁ × d₂ × ... × d₁₁
 
-If each derivative is 0.5:
+Если каждая производная 0.5:
 gradient_at_layer_1 = gradient_at_layer_12 × 0.5¹¹
                     = gradient_at_layer_12 × 0.0005
 ```
 
-The gradient at layer one is two thousand times smaller than the
-gradient at layer twelve. The first layer receives almost no learning
-signal. Its weights stay random. The model cannot train.
+Градиент на первом слое в две тысячи раз меньше, чем на двенадцатом.
+Первый слой почти не получает сигнала обучения. Его веса остаются
+случайными. Модель не может учиться.
 
-Residual connections fix this by providing a second path. The gradient
-can flow backward through the sublayer like before. Or it can bypass the
-sublayer entirely and flow straight to the input. The bypass path has a
-derivative of exactly 1.0. Always. The gradient does not shrink.
+Residual-связи чинят это вторым путём. Градиент может течь назад через
+подслой, как раньше. Или обойти подслой целиком и пойти прямо ко входу.
+У обходного пути производная ровно 1.0. Всегда. Градиент не сжимается.
 
 ```
-With residual: output = input + sublayer(norm(input))
-Derivative:    d(output)/d(input) = 1 + d(sublayer)/d(input)
+С residual:    output = input + sublayer(norm(input))
+Производная:   d(output)/d(input) = 1 + d(sublayer)/d(input)
 ```
 
-The total derivative is 1 plus something. Even if the something is small
-the 1 ensures the gradient never vanishes. After twelve layers the
-gradient at layer one is at least as large as the gradient at layer
-twelve. Every layer can learn.
+Полная производная — единица плюс что-то. Даже если это что-то маленькое,
+единица не даёт градиенту исчезнуть. После двенадцати слоёв градиент
+на первом слое как минимум не меньше градиента на двенадцатом. Каждый
+слой может учиться.
 
-This is why we can stack twelve blocks. Or twenty four. Or ninety six.
-The gradient highway stays open regardless of depth. The only limit is
-computational cost not trainability.
+Поэтому мы можем ставить двенадцать блоков. Или двадцать четыре. Или
+девяносто шесть. Шоссе градиента открыто независимо от глубины.
+Предел только в цене вычислений, не в обучаемости.
 
 ---
 
-## Part 10: The Full Model . Putting It All Together
+## Часть 10: Полная модель. Собираем всё вместе
 
-Let us assemble every piece into the complete model.
+Соберём каждый кусок в целую модель.
 
 ```python
 class GPT(nn.Module):
@@ -605,83 +593,78 @@ class GPT(nn.Module):
         return logits
 ```
 
-That is the entire model. About fifty lines of code. Every component we
-discussed is inside those fifty lines. The embedding table from Part 4.
-The stacked transformer blocks from Parts 6 through 9. The final
-normalization from Part 7. The output projection that converts hidden
-states back to vocabulary predictions.
+Вот вся модель. Около пятидесяти строк кода. Каждый компонент, о котором
+мы говорили, внутри этих пятидесяти строк. Таблица embedding из части 4.
+Стопка блоков transformer из частей 6–9. Финальная нормализация из
+части 7. Выходная проекция, которая переводит скрытые состояния обратно
+в предсказания по словарю.
 
-The model takes a batch of token sequences as input. For each position
-in each sequence it produces 50257 scores. One score for each possible
-next token. The highest scoring token is the model's prediction for what
-word comes next.
+Модель берёт на вход пакет последовательностей токенов. Для каждой
+позиции в каждой последовательности она выдаёт 50257 оценок. Одна оценка
+на каждый возможный следующий token. Токен с самой высокой оценкой —
+предсказание модели, какое слово дальше.
 
 ---
 
-## Part 11: The Output . From Vectors to Words
+## Часть 11: Выход. Из векторов в слова
 
-The final layer of the model projects from 768 dimensions to 50257
-dimensions. This is a simple linear transformation. Multiply by a weight
-matrix of shape 768 by 50257.
+Финальный слой модели проецирует из 768 измерений в 50257. Это простое
+линейное преобразование. Умножение на матрицу весов формы 768 на 50257.
 
 ```python
 logits = x @ W_lm_head  # [batch, seq, 768] @ [768, 50257] = [batch, seq, 50257]
 ```
 
-These 50257 numbers are called logits. They are unnormalized scores.
-Higher means the model thinks that token is more likely. They are not
-probabilities yet because they do not sum to one and some may be
-negative.
+Эти 50257 чисел называют logits (логиты) — сырые оценки до вероятностей.
+Выше значит: модель считает этот token вероятнее. Это ещё не вероятности,
+потому что они не суммируются в единицу и часть может быть отрицательной.
 
-To convert logits to probabilities we apply softmax.
+Чтобы перевести logits в вероятности, применяем softmax.
 
 ```python
 probs = softmax(logits)  # Each row now sums to 1.0
 ```
 
-Each row of the probability matrix sums to one. Row i column j is the
-model's estimated probability that token j comes next given the first
-i plus 1 tokens of the input.
+Каждая строка матрицы вероятностей суммируется в единицу. Строка i,
+столбец j — оценка модели, с какой вероятностью token j идёт следующим
+при первых i плюс 1 токенах входа.
 
-The model does not output just one token. It outputs a probability
-distribution over all 50257 tokens. During training we compare this
-distribution to the actual next token. During generation we sample from
-this distribution to pick the next word.
+Модель не выдаёт один token. Она выдаёт распределение вероятностей
+по всем 50257 токенам. Во время обучения мы сравниваем это распределение
+с настоящим следующим токеном. Во время генерации сэмплируем из этого
+распределения, чтобы выбрать следующее слово.
 
 ---
 
-## Part 12: The Loss . Measuring Wrongness
+## Часть 12: Loss. Измеряем ошибочность
 
-Training needs a number that tells us how good the model's predictions
-are. Lower is better. The number is called the loss.
+Обучению нужно число, которое говорит, насколько хороши предсказания
+модели. Чем меньше, тем лучше. Это число называют loss.
 
-We use cross entropy loss. It measures the difference between the
-model's predicted probabilities and the actual next tokens.
+Мы используем cross-entropy loss. Он измеряет разницу между предсказанными
+вероятностями модели и настоящими следующими токенами.
 
-For a single prediction where the true next token is j:
+Для одного предсказания, где настоящий следующий token — j:
 
 ```
 loss = -log(probs[j])
 ```
 
-If the model assigns probability 0.9 to the correct token the loss is
-negative log of 0.9 which is 0.105. Good. The model was confident and
-right.
+Если модель даёт вероятность 0.9 правильному токену, loss — минус логарифм
+0.9, то есть 0.105. Хорошо. Модель была уверена и права.
 
-If the model assigns probability 0.1 to the correct token the loss is
-negative log of 0.1 which is 2.303. Bad. The model was confident about
-the wrong things.
+Если модель даёт вероятность 0.1 правильному токену, loss — минус логарифм
+0.1, то есть 2.303. Плохо. Модель была уверена не в том.
 
-If the model assigns probability 0.01 to the correct token the loss is
-negative log of 0.01 which is 4.605. Terrible. The model barely
-considered the correct answer.
+Если модель даёт вероятность 0.01 правильному токену, loss — минус логарифм
+0.01, то есть 4.605. Ужасно. Модель едва рассматривала правильный ответ.
 
-The loss is always positive. It approaches zero as the model becomes
-perfect. It approaches infinity as the model becomes completely wrong.
-A random model that assigns equal probability to all 50257 tokens would
-have a loss of negative log of one over 50257 which is about 10.8. This
-is the baseline. Any loss above 10.8 means the model is worse than
-random. Any loss below 10.8 means the model has learned something.
+Loss всегда положительный. Он стремится к нулю, когда модель становится
+идеальной. Стремится к бесконечности, когда модель полностью неправа.
+Случайная модель, которая даёт равную вероятность всем 50257 токенам,
+имела бы loss минус логарифм 1/50257 — около 10.8. Это базовая линия.
+Loss выше 10.8 значит, что модель хуже случайной. Loss ниже 10.8 значит,
+что модель чему-то научилась.
 
 ```python
 def compute_loss(logits, targets):
@@ -692,66 +675,64 @@ def compute_loss(logits, targets):
     return F.cross_entropy(logits_flat, targets_flat)
 ```
 
-We compute the loss over all positions in all sequences in the batch.
-The average loss across millions of predictions gives us a single number
-that measures the model's performance. Every training step we try to
-make this number smaller.
+Мы считаем loss по всем позициям во всех последовательностях пакета.
+Средний loss по миллионам предсказаний даёт одно число, которое меряет
+качество модели. На каждом шаге обучения мы пытаемся сделать это число
+меньше.
 
 ---
 
-## Part 13: Backpropagation . Figuring Out What to Change
+## Часть 13: Backpropagation. Выясняем, что менять
 
-We have a loss. The loss tells us how wrong the model was. But it does
-not tell us which of the 150 million weights to change or in which
-direction. Backpropagation answers this question.
+У нас есть loss. Loss говорит, насколько модель была неправа. Но не
+говорит, какие из 150 миллионов весов менять и в какую сторону.
+На это отвечает backpropagation.
 
-Backpropagation applies the chain rule from calculus. For every weight
-in the model it computes the partial derivative of the loss with respect
-to that weight. This derivative tells us: if I increase this weight by
-a tiny amount how much will the loss change.
+Backpropagation применяет цепное правило из матанализа. Для каждого
+веса в модели считает частную производную loss по этому весу. Эта
+производная говорит: если я чуть увеличу этот вес, насколько изменится
+loss.
 
 ```python
 loss.backward()  # PyTorch does all the calculus automatically
 ```
 
-After this call every weight in the model has a .grad attribute. The
-gradient is a tensor of the same shape as the weight. Each element in
-the gradient is the direction and magnitude to change that weight to
-reduce the loss.
+После этого вызова у каждого веса в модели есть атрибут .grad. Градиент —
+тензор той же формы, что и вес. Каждый элемент градиента — направление
+и величина, на которую менять этот вес, чтобы уменьшить loss.
 
 ```
-If weight[i,j].grad = 0.003:
-  Increasing weight[i,j] makes the loss go up.
-  We should decrease it.
+Если weight[i,j].grad = 0.003:
+  Увеличить weight[i,j] — loss растёт.
+  Надо уменьшить.
 
-If weight[i,j].grad = -0.005:
-  Increasing weight[i,j] makes the loss go down.
-  We should increase it.
+Если weight[i,j].grad = -0.005:
+  Увеличить weight[i,j] — loss падает.
+  Надо увеличить.
 
-If weight[i,j].grad = 0.000:
-  Changing this weight does not affect the loss.
-  We can leave it alone or change it without consequence.
+Если weight[i,j].grad = 0.000:
+  Менять этот вес бессмысленно для loss.
+  Можно не трогать.
 ```
 
-The gradients flow backward from the loss through the output projection
-through the final normalization through each transformer block in
-reverse order through the embedding table and back to the input. At
-each step the chain rule multiplies local derivatives. The residual
-connections ensure that gradients survive the journey.
+Градиенты текут назад от loss через выходную проекцию, через финальную
+нормализацию, через каждый блок transformer в обратном порядке, через
+таблицу embedding и обратно ко входу. На каждом шаге цепное правило
+умножает локальные производные. Residual-связи следят, чтобы градиенты
+пережили дорогу.
 
 ---
 
-## Part 14: Gradient Clipping . Preventing Wild Jumps
+## Часть 14: Gradient Clipping. Чтобы не прыгать слишком далеко
 
-Sometimes a batch of text produces very large gradients. A rare word
-pattern or an unusual sentence structure sends a shockwave through the
-gradients. If we applied these large gradients directly the model's
-weights would jump to a completely different configuration. Training
-would be destroyed.
+Иногда пакет текста даёт очень большие градиенты. Редкий паттерн слов
+или странная структура предложения шлёт ударную волну по градиентам.
+Если применить эти большие градиенты напрямую, веса модели прыгнут
+в совершенно другую конфигурацию. Обучение разрушится.
 
-Gradient clipping prevents this. After the backward pass we check the
-total magnitude of all gradients. If it exceeds a threshold we shrink
-all gradients proportionally to fit under the threshold.
+Gradient clipping это предотвращает. После обратного прохода мы смотрим
+на общую величину всех градиентов. Если она выше порога, сжимаем все
+градиенты пропорционально, чтобы влезть под порог.
 
 ```python
 total_norm = sqrt(sum(g.norm(2)² for g in gradients))
@@ -761,32 +742,32 @@ if total_norm > 1.0:
         g *= scale
 ```
 
-The direction of the update is preserved. Only the step size is limited.
-The model takes small safe steps instead of wild leaps. The threshold
-of 1.0 is standard for transformer training. It was found empirically.
-It catches dangerous spikes without interfering with normal updates.
+Направление обновления сохраняется. Ограничивается только размер шага.
+Модель делает маленькие безопасные шаги вместо диких прыжков. Порог
+1.0 — стандарт для обучения transformer. Его нашли эмпирически. Он
+ловит опасные всплески и не мешает обычным обновлениям.
 
 ---
 
-## Part 15: AdamW . Updating the Weights
+## Часть 15: AdamW. Обновляем веса
 
-We have gradients for every weight. Now we need to apply them. The
-simplest approach is to move each weight a tiny bit in the opposite
-direction of its gradient.
+У нас есть градиенты для каждого веса. Теперь их нужно применить.
+Самый простой путь — сдвинуть каждый вес чуть-чуть в сторону, обратную
+градиенту.
 
 ```
 weight = weight - learning_rate × gradient
 ```
 
-This is stochastic gradient descent. It works but it is slow and
-unstable. The learning rate is the same for every weight regardless of
-how much each weight needs to change. Noisy gradients cause zigzagging.
-Large weights receive no regularization.
+Это stochastic gradient descent. Работает, но медленно и нестабильно.
+Learning rate один и тот же для каждого веса, независимо от того,
+насколько этот вес нужно менять. Шумные градиенты дают зигзаги.
+Большие веса не получают регуляризации.
 
-AdamW improves on all three fronts. It maintains running averages of
-past gradients and their magnitudes. It uses these averages to adjust
-the step size for each weight independently. It applies weight decay
-separately from the gradient update.
+AdamW чинит все три фронта. Он держит скользящие средние прошлых
+градиентов и их величин. Этими средними подстраивает размер шага для
+каждого веса отдельно. Weight decay применяет отдельно от обновления
+по градиенту.
 
 ```python
 # AdamW for a single weight
@@ -804,94 +785,89 @@ weight = weight × (1 - lr × weight_decay)
 weight = weight - lr × mom_corrected / (sqrt(vel_corrected) + ε)
 ```
 
-The momentum term acts like inertia. It smooths out noise by
-maintaining a running average of past gradients. If the gradient
-points in the same direction for many steps momentum builds up and the
-step size increases. If the gradient oscillates momentum cancels out
-and the step size decreases.
+Член momentum работает как инерция. Сглаживает шум, держа скользящее
+среднее прошлых градиентов. Если градиент много шагов указывает в одну
+сторону, momentum накапливается и шаг растёт. Если градиент качается,
+momentum гасится и шаг уменьшается.
 
-The velocity term adjusts per weight learning rates. Weights that have
-been making large moves get smaller steps. Weights that have been still
-get larger steps. This adaptive behavior means we do not need to tune
-the learning rate for every weight individually.
+Член velocity подстраивает learning rate на каждый вес. Веса, которые
+делали большие ходы, получают меньшие шаги. Веса, которые стояли,
+получают большие. Это адаптивное поведение значит: не нужно крутить
+learning rate для каждого веса вручную.
 
-The weight decay term pushes all weights toward zero by a tiny fraction
-each step. This prevents weights from growing without bound. Large
-weights are a sign of overfitting. The model has become too confident
-about a few patterns and ignores everything else. Weight decay forces it
-to stay humble.
+Член weight decay толкает все веса к нулю на крошечную долю каждый шаг.
+Это не даёт весам расти без границ. Большие веса — признак переобучения.
+Модель слишком уверена в нескольких паттернах и игнорирует всё остальное.
+Weight decay заставляет её оставаться скромной.
 
-The epsilon term prevents division by zero. It is tiny and never needs
-tuning.
+Член epsilon не даёт делить на ноль. Он крошечный и его никогда не
+нужно крутить.
 
-AdamW is the standard optimizer for language model training. GPT-3
-trained with it. LLaMA trained with it. Every model in this guide
-trains with it. The specific hyperparameters β₁ of 0.9 β₂ of 0.95 and
-weight decay of 0.1 are the LLaMA defaults. They have been validated
-on models from one billion to seventy billion parameters.
+AdamW — стандартный оптимизатор для обучения языковых моделей. GPT-3
+учили им. LLaMA учили им. Каждая модель в этом гайде учится им.
+Конкретные гиперпараметры β₁ 0.9, β₂ 0.95 и weight decay 0.1 — дефолты
+LLaMA. Их проверили на моделях от одного миллиарда до семидесяти
+миллиардов параметров.
 
 ---
 
-## Part 16: Cosine Warmup . The Learning Rate Schedule
+## Часть 16: Cosine Warmup. Расписание learning rate
 
-The learning rate is not constant throughout training. It follows a
-schedule that warms up then decays.
+Learning rate не постоянен на всём обучении. Он идёт по расписанию:
+сначала разогрев, потом спад.
 
-At the very start of training the model's weights are random. The
-gradients are large and noisy. A large learning rate would send the
-model flying off in random directions. We start with a learning rate
-of zero and linearly increase it to the maximum over several thousand
-steps. This is the warmup phase.
+В самом начале обучения веса модели случайные. Градиенты большие и
+шумные. Большой learning rate отправил бы модель лететь в случайных
+направлениях. Начинаем с learning rate ноль и линейно поднимаем до
+максимума за несколько тысяч шагов. Это фаза warmup.
 
 ```python
 if step < warmup_steps:
     lr = max_lr × step / warmup_steps
 ```
 
-Once the model is stable we can train at full speed. But as training
-progresses and the model gets closer to a good solution we need to be
-more careful. Large steps would overshoot the minimum. We gradually
-reduce the learning rate following a cosine curve.
+Когда модель стабилизировалась, можно учить на полной скорости. Но по
+мере обучения, когда модель ближе к хорошему решению, нужно быть
+осторожнее. Большие шаги перескочили бы минимум. Мы постепенно снижаем
+learning rate по косинусной кривой.
 
 ```python
 progress = (step - warmup_steps) / (total_steps - warmup_steps)
 lr = min_lr + (max_lr - min_lr) × 0.5 × (1 + cos(π × progress))
 ```
 
-The cosine curve starts falling slowly then faster in the middle then
-slowly again at the end. This smooth decay is gentler than step decay
-which drops the learning rate abruptly at fixed intervals. Abrupt drops
-can disturb the model. Cosine decay is continuous.
+Косинусная кривая сначала падает медленно, потом быстрее в середине,
+потом снова медленно в конце. Этот гладкий спад мягче, чем step decay,
+который роняет learning rate резко в фиксированные моменты. Резкие
+падения могут тряхнуть модель. Косинусный спад непрерывный.
 
-At the very end of training the learning rate reaches a small minimum.
-The model takes tiny steps that refine its weights with precision. The
-trusty phase.
+В самом конце обучения learning rate доходит до маленького минимума.
+Модель делает крошечные шаги и уточняет веса с точностью. Фаза доводки.
 
-All three phases together make training both stable at the start and
-precise at the end. Every modern language model uses this schedule.
+Все три фазы вместе делают обучение устойчивым в начале и точным
+в конце. Каждая современная языковая модель использует это расписание.
 
 ---
 
-## Part 17: Mixed Precision . Faster Training
+## Часть 17: Mixed Precision. Быстрее учиться
 
-The model's weights are stored as 32 bit floating point numbers. This
-is the standard for scientific computing. Good precision and good range.
+Веса модели хранятся как 32-битные числа с плавающей точкой. Это стандарт
+для научных вычислений. Хорошая точность и хороший диапазон.
 
-But most operations inside the forward pass do not need 32 bits of
-precision. The matrix multiplications in attention and the feed forward
-network work almost as well with 16 bits. Using 16 bits instead of 32
-cuts memory usage in half and nearly doubles speed on modern GPUs.
+Но большинству операций внутри прямого прохода 32 бита точности не нужны.
+Матричные умножения в attention и в сети feed-forward работают почти
+так же хорошо с 16 битами. 16 бит вместо 32 режут память пополам и почти
+удваивают скорость на современных GPU.
 
-We use a format called bfloat16. It has the same range as float32 but
-less precision. The maximum representable number is the same in both
-formats. So bfloat16 never overflows even during the largest matrix
-multiplications. The only difference is that bfloat16 can only represent
-about two decimal digits of precision instead of seven.
+Мы используем формат bfloat16. У него тот же диапазон, что у float32,
+но меньше точности. Максимальное представимое число одно и то же в обоих
+форматах. Значит, bfloat16 никогда не переполняется даже на самых
+больших матричных умножениях. Единственная разница: bfloat16 может
+представить примерно две десятичные цифры точности вместо семи.
 
-This tradeoff is perfect for neural networks. We need the range to
-prevent overflow during intermediate computations. But we do not need
-seven digits of precision for every activation. Two digits is enough
-for the model to learn effectively.
+Этот обмен идеален для нейронных сетей. Диапазон нужен, чтобы не
+переполниться на промежуточных вычислениях. А семь цифр точности на
+каждую активацию не нужны. Двух цифр хватает, чтобы модель училась.
 
 ```python
 with torch.amp.autocast('cuda', dtype=torch.bfloat16):
@@ -900,23 +876,22 @@ with torch.amp.autocast('cuda', dtype=torch.bfloat16):
     loss = compute_loss(logits, targets)
 ```
 
-The master weights are always stored in float32. Only the forward and
-backward passes use bfloat16. The weight updates are applied in float32
-to preserve precision over thousands of training steps.
+Мастер-веса всегда хранятся в float32. Только прямой и обратный проходы
+используют bfloat16. Обновления весов применяются в float32, чтобы
+сохранить точность на тысячах шагов обучения.
 
-Some operations stay in float32 because they need more precision.
-Normalization layers need full precision to keep activations properly
-scaled. The softmax in attention needs full precision for numerical
-stability. Autocast handles these exceptions automatically. We do not
-need to specify which operations to convert.
+Некоторые операции остаются в float32, потому что им нужна большая
+точность. Слоям нормализации нужна полная точность, чтобы активации
+оставались правильно масштабированными. Softmax в attention нужна
+полная точность для численной устойчивости. Autocast сам обрабатывает
+эти исключения. Указывать, какие операции конвертировать, не нужно.
 
 ---
 
-## Part 18: The Training Loop . Putting It All Together
+## Часть 18: Цикл обучения. Собираем всё вместе
 
-We have every piece. The model. The data. The tokenizer. The optimizer.
-The scheduler. The loss function. Now we assemble them into a training
-loop.
+Все куски на месте. Модель. Данные. Tokenizer. Оптимизатор. Планировщик.
+Функция loss. Теперь собираем их в цикл обучения.
 
 ```python
 for step in range(max_steps):
@@ -947,35 +922,33 @@ for step in range(max_steps):
         print(f"Step {step}: loss = {loss.item():.4f}")
 ```
 
-Seven steps. Repeated thousands or millions of times. Each repetition
-the loss gets slightly smaller. The model gets slightly better. After
-enough repetitions the model can generate coherent text.
+Семь шагов. Повторяются тысячи или миллионы раз. Каждое повторение
+loss чуть меньше. Модель чуть лучше. После достаточного числа повторений
+модель умеет генерировать связный текст.
 
-The first few hundred steps are chaotic. The loss bounces around. The
-gradients are large. The model is searching. Around step one thousand
-the loss starts a steady decline. The model has found a good direction.
-From then on progress is slow but consistent. Each step shaves a tiny
-fraction off the loss. After fifty thousand steps the loss has dropped
-from around 10.8 to somewhere between 2 and 3. The model can write
-sentences that are sometimes grammatical and sometimes nonsensical. It
-knows that periods end sentences and that capital letters start them.
-It knows that the is often followed by a noun. It knows that cat and dog
-can both sit and run and sleep.
+Первые несколько сотен шагов хаотичны. Loss скачет. Градиенты большие.
+Модель ищет. Около шага одна тысяча loss начинает ровно падать. Модель
+нашла хорошее направление. Дальше прогресс медленный, но ровный. Каждый
+шаг срезает крошечную долю с loss. После пятидесяти тысяч шагов loss
+упал с примерно 10.8 куда-то между 2 и 3. Модель умеет писать предложения,
+которые иногда грамматичны, а иногда бессмысленны. Она знает, что точки
+заканчивают предложения, а заглавные буквы их начинают. Знает, что за the часто
+идёт существительное. Знает, что cat и dog оба умеют sit, run и sleep.
 
-After five hundred thousand steps the model writes paragraphs that are
-mostly coherent. It still makes mistakes. It invents facts. It repeats
-itself. But it has captured a remarkable amount of the structure of
-English. All from predicting the next word billions of times.
+После пятисот тысяч шагов модель пишет абзацы, которые в основном
+связны. Она всё ещё ошибается. Выдумывает факты. Повторяется. Но она
+поймала замечательную долю структуры английского. Всё из предсказания
+следующего слова миллиарды раз.
 
 ---
 
-## Part 19: Text Generation . The Model Speaks
+## Часть 19: Генерация текста. Модель заговорила
 
-Once the model is trained we want it to write something. We give it a
-starting phrase called a prompt. The model reads the prompt and predicts
-the first word after it. Then it takes the prompt plus that predicted
-word and predicts the second word. It repeats until it has generated
-enough text or until it predicts an end of text token.
+Когда модель обучена, мы хотим, чтобы она что-то написала. Даём ей
+стартовую фразу — prompt. Модель читает prompt и предсказывает первое
+слово после неё. Потом берёт prompt плюс это предсказанное слово и
+предсказывает второе. Повторяет, пока не нагенерирует достаточно текста
+или пока не предскажет токен конца текста.
 
 ```python
 prompt = "The cat sat on the"
@@ -991,17 +964,17 @@ for _ in range(50):
     input_ids = append(input_ids, next_token)
 ```
 
-The sampling parameters control how the model picks the next token.
-Without any parameters the model would always pick the single most
-likely token. The output would be deterministic and often repetitive.
-The same prompt would always produce the same completion. The model
-would loop on common phrases.
+Параметры sampling решают, как модель выбирает следующий token. Без
+параметров модель всегда брала бы один самый вероятный token. Выход
+был бы детерминированным и часто повторяющимся. Один и тот же prompt
+всегда давал бы одно и то же продолжение. Модель зацикливалась бы на
+частых фразах.
 
-Temperature adds randomness. It divides the logits by a number before
-softmax. Low temperature makes the distribution sharper. The top token
-gets even more probability. The output is focused and predictable. High
-temperature flattens the distribution. Less likely tokens get more
-chance. The output is creative and unpredictable.
+Temperature добавляет случайность. Она делит logits на число до softmax.
+Низкая temperature делает распределение острее. Верхний token получает
+ещё больше вероятности. Выход собранный и предсказуемый. Высокая
+temperature сплющивает распределение. Менее вероятные токены получают
+больше шанса. Выход творческий и непредсказуемый.
 
 ```
 Temperature 0.3: "The cat sat on the windowsill gazing at the birds outside."
@@ -1009,158 +982,155 @@ Temperature 0.8: "The cat sat on the edge of the couch watching me with sleepy e
 Temperature 1.5: "The cat sat on the piano keys and composed a midnight melody."
 ```
 
-Top-k limits the choices to the k most likely tokens. Everything else
-gets zero probability. This prevents the model from ever picking a
-completely nonsensical token. A value of 50 is common. It eliminates the
-bottom 50207 tokens while keeping enough variety for interesting output.
+Top-k ограничивает выбор k самыми вероятными токенами. Всё остальное
+получает нулевую вероятность. Это не даёт модели выбрать совсем
+бессмысленный token. Значение 50 обычное. Оно отсекает нижние 50207
+токенов и оставляет достаточно разнообразия для интересного выхода.
 
-Top-p is an adaptive version of top-k. Instead of always keeping k
-tokens it keeps the smallest set of tokens whose cumulative probability
-exceeds p. If the model is very confident it might keep only three
-tokens. If the model is uncertain it might keep five hundred. This
-adapts to the model's confidence at each step.
+Top-p — адаптивная версия top-k. Вместо того чтобы всегда оставлять
+k токенов, оставляет наименьший набор, чья суммарная вероятность
+превышает p. Если модель очень уверена, может оставить только три
+токена. Если неуверена — пятьсот. Это подстраивается под уверенность
+модели на каждом шаге.
 
-Together these three parameters give us fine control over the model's
-output. They are the reason the same model can write both technical
-documentation and poetry. The model provides the probabilities. The
-parameters control how we sample from them.
+Вместе эти три параметра дают тонкий контроль над выходом модели.
+Поэтому одна и та же модель может писать и техническую документацию,
+и стихи. Модель даёт вероятности. Параметры решают, как из них
+сэмплировать.
 
 ---
 
-## Part 20: KV Cache . Making Generation Fast
+## Часть 20: KV Cache. Чтобы генерация была быстрой
 
-The naive generation loop is slow. Every time we append a new token we
-recompute the entire sequence from scratch. Token 500 has already been
-processed 499 times by the time we add token 501. Most of the
-computation is redundant. The Key and Value vectors for the first 500
-tokens do not change when we add token 501.
+Наивный цикл генерации медленный. Каждый раз, когда мы дописываем новый
+token, пересчитываем всю последовательность с нуля. Token 500 уже
+обработали 499 раз к моменту, когда добавляем token 501. Большая часть
+вычислений лишняя. Векторы Key и Value для первых 500 токенов не меняются,
+когда добавляем token 501.
 
-The KV cache eliminates this redundancy. We store the Key and Value
-vectors for every token we have already processed. When a new token
-arrives we compute its Key and Value and append them to the cache. We
-do not recompute anything for the old tokens.
+KV cache убирает эту лишнюю работу. Мы храним векторы Key и Value для
+каждого уже обработанного токена. Когда приходит новый token, считаем
+его Key и Value и дописываем в кэш. Старые токены не пересчитываем.
 
 ```
-Without cache:  Step 1 computes K and V for 1 token.
-                Step 2 computes K and V for 2 tokens.
-                Step 3 computes K and V for 3 tokens.
-                Total work: 1 + 2 + 3 + ... + N ≈ N²/2
+Без кэша:   шаг 1 считает K и V для 1 токена.
+            шаг 2 считает K и V для 2 токенов.
+            шаг 3 считает K и V для 3 токенов.
+            Всего работы: 1 + 2 + 3 + ... + N ≈ N²/2
 
-With cache:     Step 1 computes K and V for 1 token.
-                Step 2 computes K and V for 1 new token. Reuses old.
-                Step 3 computes K and V for 1 new token. Reuses old.
-                Total work: N
+С кэшем:    шаг 1 считает K и V для 1 токена.
+            шаг 2 считает K и V для 1 нового токена. Старые переиспользует.
+            шаг 3 считает K и V для 1 нового токена. Старые переиспользует.
+            Всего работы: N
 ```
 
-For a thousand token generation the KV cache is roughly a thousand times
-faster. The memory cost is manageable for small models. For GPT-2 Small
-the cache for a thousand tokens is about 35 megabytes. For GPT-3 Large
-it would be about 4 gigabytes. For very large models at very long
-context lengths the cache can become the dominant memory consumer.
+Для генерации на тысячу токенов KV cache примерно в тысячу раз быстрее.
+Цена памяти приемлема для маленьких моделей. Для GPT-2 Small кэш на
+тысячу токенов — около 35 мегабайт. Для GPT-3 Large было бы около
+4 гигабайт. Для очень больших моделей на очень длинном контексте кэш
+может стать главным потребителем памяти.
 
 ---
 
-## Part 21: What the Model Actually Learned
+## Часть 21: Чему модель на самом деле научилась
 
-After training on billions of words the model has learned patterns that
-are invisible to the untrained eye. It has not learned facts in the way
-a database stores facts. It has learned statistical regularities. The
-word sequence the cat sat on the is almost always followed by mat or
-floor or chair or bed. The sequence the capital of France is almost
-always followed by Paris. The model does not know what France or Paris
-or capital mean. It only knows the probability distribution over next
-words given all previous words.
+После обучения на миллиардах слов модель выучила паттерны, которых
+нетренированный глаз не видит. Она не выучила факты так, как база
+данных хранит факты. Она выучила статистические регулярности.
+Последовательность the cat sat on the почти всегда продолжается mat,
+или floor, или chair, или bed. Последовательность the capital of France
+почти всегда продолжается Paris. Модель не знает, что значат France,
+Paris или capital. Она знает только распределение вероятностей следующих
+слов при всех предыдущих.
 
-The embeddings have organized themselves into a space with structure.
-The vector for king minus the vector for man plus the vector for woman
-is very close to the vector for queen. This was not programmed. It
-emerged from training data where king and queen appeared in similar
-contexts but with different gendered pronouns.
+Embeddings сами сложились в пространство со структурой. Вектор king
+минус вектор man плюс вектор woman очень близок к вектору queen. Это
+не программировали. Это выросло из данных обучения, где king и queen
+встречались в похожих контекстах, но с разными гендерными местоимениями.
 
-The attention heads have specialized. Some heads consistently attend to
-the subject of the current verb. Others attend to recent nouns mentioned
-in the sentence. Others attend to punctuation to understand sentence
-boundaries. These specializations were not designed. They emerged from
-the training objective of predicting the next word.
+Головы attention специализировались. Одни головы стабильно смотрят на
+подлежащее текущего глагола. Другие — на недавние существительные в
+предложении. Третьи — на пунктуацию, чтобы понять границы предложения.
+Эти специализации не проектировали. Они выросли из цели обучения:
+предсказать следующее слово.
 
-The feed forward networks have become pattern recognizers. One part of
-the network might activate strongly when it sees a list of items because
-commas between items predict more items. Another part might activate for
-dates because the word in followed by a year predicts a specific
-temporal pattern. These patterns are distributed across thousands of
-neurons in ways that are difficult to interpret but mathematically
-optimal for prediction.
-
----
-
-## Part 22: Why This Matters
-
-A machine that can predict the next word with high accuracy is a machine
-that has implicitly learned the rules of language. Grammar. Syntax.
-Semantics. Discourse structure. World knowledge. All of it is necessary
-to make accurate predictions. The model must know that verbs agree with
-their subjects in number. It must know that Paris is in France and that
-France is in Europe. It must know that a sentence that starts with
-although expects a contrasting clause. It must know that a recipe for
-cake includes flour and sugar and eggs not motor oil and concrete.
-
-The model acquires all this knowledge through a single task: predict the
-next token. It is a simple task with profound implications. A system
-that can predict what humans will write next is a system that has
-compressed a significant fraction of human knowledge into a set of
-matrix multiplications.
-
-The transformer architecture made this possible. Before transformers
-language models could only capture local patterns within a few words.
-Recurrent networks forgot information that appeared more than a few
-dozen words back. Attention changed that. Attention lets every word
-interact with every other word regardless of distance. A word at the
-end of a paragraph can attend to a word at the beginning as easily as
-to the word right next to it.
-
-The scale made this powerful. GPT-2 with 1.5 billion parameters could
-write plausible paragraphs. GPT-3 with 175 billion parameters could
-write plausible essays and answer questions and generate code. The jump
-in capability came entirely from more data and more parameters. The
-architecture stayed almost the same.
-
-The latest generation of models adds instruction following. They are
-trained not just to predict the next word but to predict the next word
-in a helpful and harmless assistant's response. This additional training
-makes the models useful as tools rather than just interesting as
-demonstrations.
-
-But underneath the chat interface and the instruction tuning and the
-safety filters the core mechanism is unchanged. Tokens in. Attention
-across. Feed forward through. Logits out. The same story we have traced
-from beginning to end. The same mathematics. The same architecture. The
-same gradient descent optimizing cross entropy loss one step at a time.
+Сети feed-forward стали распознавателями паттернов. Одна часть сети
+может сильно активироваться, когда видит список, потому что запятые
+между пунктами предсказывают ещё пункты. Другая может активироваться
+на датах, потому что слово in плюс год предсказывает конкретный
+временной паттерн. Эти паттерны распределены по тысячам нейронов так,
+что их трудно интерпретировать, но математически они оптимальны для
+предсказания.
 
 ---
 
-## Epilogue: What You Can Build Next
+## Часть 22: Почему это важно
 
-You have now seen every piece of a modern language model. You could
-build one from scratch with the code in this guide. You could modify it.
-Add more layers. Use a bigger dataset. Experiment with different
-attention patterns. Swap SwiGLU for a different activation.
+Машина, которая с высокой точностью предсказывает следующее слово —
+машина, которая неявно выучила правила языка. Грамматику. Синтаксис.
+Семантику. Структуру дискурса. Знание о мире. Всё это нужно, чтобы
+предсказывать точно. Модель должна знать, что глаголы согласуются с
+подлежащим в числе. Должна знать, что Paris во Франции, а Франция
+в Европе. Должна знать, что предложение, которое начинается с although,
+ждёт контрастную клаузу. Должна знать, что в рецепте торта есть мука,
+сахар и яйца, а не машинное масло и бетон.
 
-The architecture described here is not the final word. Research
-continues. State space models like Mamba challenge the transformer's
-dominance. Mixture of experts routes tokens through different sub
-networks to scale more efficiently. Retrieval augmented generation
-connects models to external knowledge bases. But the core ideas are
-stable. Embeddings. Attention. Residuals. Normalization. Gradient
-descent. These will be relevant for as long as neural networks exist.
+Модель добывает все эти знания одной задачей: предсказать следующий
+token. Простая задача с глубокими следствиями. Система, которая умеет
+предсказать, что человек напишет дальше — система, которая сжала
+заметную долю человеческого знания в набор матричных умножений.
 
-You now understand them. Not just what they are. Why they are. Every
-design choice in this architecture was made to solve a specific problem.
-The residual connections solve vanishing gradients. RMSNorm solves
-activation drift. SwiGLU solves the inflexibility of simple activation
-functions. RoPE solves position encoding without parameters. Every
-piece tells a story.
+Архитектура transformer это сделала возможным. До transformer языковые
+модели ловили только локальные паттерны в пределах нескольких слов.
+Рекуррентные сети забывали информацию, которая была дальше нескольких
+десятков слов. Attention это изменил. Attention даёт каждому слову
+взаимодействовать с каждым другим независимо от расстояния. Слово
+в конце абзаца может смотреть на слово в начале так же легко, как на
+слово рядом.
 
-The story of modern AI is the story of many people over many years
-solving one problem at a time and stacking their solutions into
-something greater than the sum of its parts. You now know every part.
-You can be one of those people.
+Масштаб сделал это сильным. GPT-2 с 1.5 миллиарда параметров умела
+писать правдоподобные абзацы. GPT-3 со 175 миллиардами умела писать
+правдоподобные эссе, отвечать на вопросы и генерировать код. Скачок
+в способностях пришёл целиком из большего объёма данных и большего
+числа параметров. Архитектура почти не менялась.
+
+Последнее поколение моделей добавляет следование инструкциям. Их учат
+не просто предсказывать следующее слово, а предсказывать следующее
+слово в ответе полезного и безопасного ассистента. Это дополнительное
+обучение делает модели полезными как инструменты, а не только занятными
+как демонстрации.
+
+Но под чат-интерфейсом, instruction tuning и фильтрами безопасности
+ядро не менялось. Tokens in. Attention across. Feed forward through.
+Logits out. Та же история, которую мы проследили от начала до конца.
+Та же математика. Та же архитектура. Тот же градиентный спуск,
+оптимизирующий cross-entropy loss по одному шагу за раз.
+
+---
+
+## Эпилог: что можно собрать дальше
+
+Ты только что видел каждый кусок современной языковой модели. Можешь
+собрать одну с нуля по коду в этом гайде. Можешь менять. Добавить слоёв.
+Взять больший набор данных. Поиграть с другими паттернами attention.
+Поменять SwiGLU на другую активацию.
+
+Описанная здесь архитектура — не последнее слово. Исследования идут.
+State space models вроде Mamba спорят с господством transformer.
+Mixture of experts гоняет токены через разные подсети, чтобы масштабироваться
+эффективнее. Retrieval augmented generation подключает модели к внешним
+базам знаний. Но ядерные идеи устойчивы. Embeddings. Attention.
+Residuals. Нормализация. Градиентный спуск. Они будут к делу, пока
+существуют нейронные сети.
+
+Теперь ты их понимаешь. Не только что они такое. Зачем они. Каждый
+выбор в этой архитектуре сделан, чтобы решить конкретную задачу.
+Residual-связи решают исчезающие градиенты. RMSNorm решает дрейф
+активаций. SwiGLU решает негибкость простых функций активации. RoPE
+решает кодирование позиции без параметров. Каждый кусок рассказывает
+историю.
+
+История современного ИИ — история многих людей за много лет, которые
+решали по одной задаче и складывали решения во что-то большее, чем
+сумма частей. Теперь ты знаешь каждую часть. Ты можешь быть одним
+из этих людей.

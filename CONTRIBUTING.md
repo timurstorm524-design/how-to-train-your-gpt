@@ -1,20 +1,20 @@
-# Contributing
+# Как помочь
 
-This project is a personal learning exercise I'm sharing publicly. If you find a bug, a typo, or something unclear in the code or the chapters, I'd welcome your help.
+Это личный разбор, который я выложил в открытый доступ. Если нашёл баг, опечатку или мутное место в коде или главах — буду рад помощи.
 
-## Ways to contribute
+## Чем можно помочь
 
-- Fix typos or unclear explanations in the chapter files
-- Fix bugs in the notebook code
-- Add more worked examples or visualizations
-- Improve the README or documentation
-- Suggest a better analogy for a concept that feels confusing
+- Починить опечатки или мутные объяснения в главах
+- Починить баги в ноутбуках
+- Добавить примеры на числах или картинки
+- Улучшить README или документацию
+- Предложить более живую аналогию, если какая-то идея всё ещё путает
 
-## Before you open a PR
+## Перед PR
 
-- Keep the tone simple and human. No jargon. No buzzwords. Write like you're explaining to a friend.
-- Make sure any code you add runs without errors
-- Notebooks should stay self-contained. Each one should run top to bottom
-- If you're unsure about something, open an issue first and we can talk about it
+- Пиши просто, по-человечески. Без канцелярита и модных словечек. Как другу за столом.
+- Код, который добавляешь, должен запускаться без ошибок
+- Ноутбуки самодостаточные: каждый гоняется сверху вниз
+- Если не уверен — сначала issue, обсудим
 
-Thanks for reading this far. This project started because I wanted to understand attention. If it helps you understand it too, that's the whole point.
+Спасибо, что дочитал. Проект начался с желания понять attention. Если он поможет понять его и тебе — этого достаточно.

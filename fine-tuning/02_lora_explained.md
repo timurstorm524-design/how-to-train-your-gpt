@@ -1,151 +1,148 @@
 # LoRA: Low-Rank Adaptation
 
-## The short answer
+## Коротко
 
-LoRA fine-tunes a model without changing its original weights. It adds
-small trainable matrices to specific layers. At the end you have the
-original model plus a tiny adapter file. The adapter is usually a few
-megabytes. You can train adapters for different tasks and swap them
-instantly. One model. Many skills.
+LoRA (Low-Rank Adaptation) — низкоранговые адаптеры — делает
+fine-tuning, дообучение под задачу, и не трогает исходные веса. В
+выбранные слои добавляются маленькие обучаемые матрицы. В конце у тебя
+исходная модель плюс крошечный файл adapter — адаптера. Обычно это
+несколько мегабайт. Можно обучить адаптеры под разные задачи и менять
+их сразу. Одна модель. Много навыков.
 
-## Where it sits
+## Куда это встаёт
 
-LoRA is inserted into the linear layers of the transformer. Typically
-the query and value projections in attention and sometimes the feed
-forward layers. The original weight matrix stays frozen. LoRA adds two
-small matrices that are trained from scratch.
+LoRA вставляют в линейные слои трансформера. Обычно в проекции query и
+value в attention, иногда ещё в feed-forward. Исходная матрица весов
+остаётся frozen — замороженной. LoRA добавляет две маленькие матрицы,
+которые учат с нуля.
 
 ```
-Without LoRA:
-  output = input @ W  (W is large, 768 × 768, 589,824 params)
+Без LoRA:
+  output = input @ W  (W большая, 768 × 768, 589 824 параметров)
 
-With LoRA:
+С LoRA:
   output = input @ W + input @ A @ B
                       ^^^^^^^^^^^^^^^^
-                      W is frozen. A and B are trained.
-                      A is 768 × 16 (12,288 params)
-                      B is 16 × 768 (12,288 params)
-                      LoRA adds only 24,576 params per layer
+                      W заморожена. Учат A и B.
+                      A — 768 × 16 (12 288 параметров)
+                      B — 16 × 768 (12 288 параметров)
+                      LoRA добавляет всего 24 576 параметров на слой
 ```
 
-The rank r is small. Typically 8 16 or 32. Our example uses 16. The
-original weight matrix has rank up to 768. LoRA constrains the update
-to be low rank. The hypothesis is that fine-tuning updates are low rank
-anyway. You do not need the full rank to adapt a pretrained model to a
-new task. A small subspace is enough.
+Rank r — ранг — маленький. Обычно 8, 16 или 32. В примере 16. У
+исходной матрицы ранг до 768. LoRA заставляет обновление быть
+низкоранговым. Гипотеза: обновления при fine-tuning и так низкоранговые.
+Полный ранг, чтобы подстроить предобученную модель под новую задачу, не
+нужен. Хватит маленького подпространства.
 
-## Why it works
+## Почему это работает
 
-Pretrained models have rich representations. The weights already encode
-the structure of language. Fine-tuning does not need to teach the model
-language again. It only needs to teach a new behavior on top of the
-existing understanding. Teaching a new behavior on top of a rich
-representation requires only small adjustments. LoRA captures those
-small adjustments in a compact form.
+После pretraining — предобучения, которое учит язык, — у модели уже
+богатые представления. Веса уже кодируют устройство языка. Fine-tuning
+не учит язык заново. Он учит новое поведение поверх уже понятого.
+Новое поведение поверх богатого представления требует только небольших
+сдвигов. LoRA упаковывает эти сдвиги компактно.
 
-The rank r controls the tradeoff. Higher rank means more capacity to
-learn complex patterns. But also more parameters and slower training.
-For most instruction tuning tasks a rank of 8 or 16 is sufficient.
-For tasks that require learning new formats or patterns a rank of 32
-or 64 might help.
+Rank r задаёт обмен. Больше ранг — больше ёмкости под сложные
+закономерности. И больше параметров, и обучение медленнее. Для
+большинства задач instruction tuning — обучения на инструкциях —
+хватает ранга 8 или 16. Если надо выучить новые форматы или паттерны,
+может помочь 32 или 64.
 
-## The math
+## Математика
 
-A full fine-tuning update to a weight matrix W is ΔW. The new weight
-is W + ΔW. ΔW has the same shape as W. For a 768 by 768 matrix ΔW
-has 589824 independent parameters.
+При full fine-tune — когда обновляем все веса — к матрице W прибавляют
+ΔW. Новые веса: W + ΔW. У ΔW та же форма, что у W. Для матрицы 768 на
+768 это 589 824 независимых параметра.
 
-LoRA approximates ΔW as the product of two smaller matrices A and B.
-A has shape 768 by r. B has shape r by 768. Their product A times B has
-shape 768 by 768 but only 2 times 768 times r independent parameters.
-For r equals 16 that is 24576 parameters. A compression ratio of 24.
+LoRA приближает ΔW произведением двух меньших матриц A и B. A имеет
+форму 768 на r. B — r на 768. Произведение A на B снова 768 на 768, но
+независимых параметров только 2 × 768 × r. При r = 16 это 24 576.
+Сжатие в 24 раза.
 
 ```
 ΔW ≈ A × B
 
-ΔW[i][j] = sum over k from 0 to r-1: A[i][k] × B[k][j]
+ΔW[i][j] = сумма по k от 0 до r-1: A[i][k] × B[k][j]
 ```
 
-During training W is frozen. Gradients flow only through A and B. A
-is initialized with random normal values. B is initialized to zero so
-that at the start of training the adapter does nothing. The model
-behaves exactly like the base model until A and B start learning.
+Во время обучения W заморожена. Градиенты идут только через A и B. A
+инициализируют случайными нормальными значениями. B — нулями, чтобы в
+начале адаптер ничего не делал. Модель ведёт себя как база, пока A и B
+не начнут учиться.
 
-## The alpha parameter
+## Параметр alpha
 
-LoRA has a scaling factor called alpha. The LoRA output is scaled by
-alpha divided by rank before being added to the original output.
+У LoRA есть масштаб — alpha. Выход LoRA перед сложением с исходным
+умножают на alpha, делённое на rank.
 
 ```
 output = input @ W + (alpha / r) × (input @ A @ B)
 ```
 
-Alpha controls how much influence the adapter has. A larger alpha means
-the adapter has more impact on the output. The standard value is twice
-the rank. So for rank 16 alpha is usually 32.
+Alpha задаёт, насколько сильно адаптер влияет на выход. Больше alpha —
+сильнее вклад. Обычно берут удвоенный ранг. Для rank 16 alpha чаще всего
+32.
 
-When you change the rank the alpha to rank ratio determines the
-effective learning rate of the adapter. Keeping alpha equal to twice
-the rank means the ratio stays 2 regardless of rank. This makes
-hyperparameter tuning transferable across rank values.
+Когда меняешь ранг, отношение alpha к рангу задаёт эффективную скорость
+обучения адаптера. Держишь alpha равной удвоенному рангу — отношение
+остаётся 2 при любом ранге. Подбор гиперпараметров тогда переносится
+между значениями ранга.
 
-## The dropout
+## Dropout
 
-LoRA adapters usually include a small dropout on the A matrix output.
-Dropout is 0.05 or 0.1. It prevents the adapter from overfitting to
-the limited fine-tuning data. The base model provides regularization
-because its weights are frozen. The adapter needs its own small
-regularization.
+На выходе матрицы A у адаптеров LoRA обычно ставят небольшой dropout:
+0.05 или 0.1. Он не даёт адаптеру подогнаться под короткий набор
+fine-tuning. База уже регуляризует, потому что её веса заморожены.
+Адаптеру нужна своя маленькая регуляризация.
 
-## Which layers to adapt
+## Какие слои трогать
 
-The standard choice is query and value projections in every attention
-layer. Some configurations also adapt the output projection and the
-feed forward layers. More adapted layers means more capacity but also
-more parameters.
+Обычный выбор — проекции query и value в каждом слое attention. Иногда
+ещё выходную проекцию и feed-forward. Больше слоёв — больше ёмкости и
+больше параметров.
 
 ```
-Minimal (recommended for most tasks):
-  Query projection (W_q)
-  Value projection (W_v)
+Минимум (для большинства задач этого хватает):
+  Проекция query (W_q)
+  Проекция value (W_v)
 
-Standard (good for instruction tuning):
-  Query projection (W_q)
-  Value projection (W_v)
-  Key projection (W_k)
-  Output projection (W_o)
+Стандарт (хорошо для instruction tuning):
+  Проекция query (W_q)
+  Проекция value (W_v)
+  Проекция key (W_k)
+  Выходная проекция (W_o)
 
-Full (maximum capacity):
-  All linear layers including feed forward
+Полный набор (максимум ёмкости):
+  Все линейные слои, включая feed-forward
 ```
 
-For our model with 12 layers the minimal configuration adds about 0.3
-million parameters on top of 152 million frozen parameters. The adapter
-is about 2 megabytes. A full fine-tuning checkpoint would be 600
-megabytes for the same model.
+У нашей модели 12 слоёв. Минимальная схема добавляет около 0.3 миллиона
+параметров поверх 152 миллионов замороженных. Адаптер весит около
+2 мегабайт. Чекпоинт полного fine-tune той же модели — 600 мегабайт.
 
-## Merging adapters
+## Слияние адаптеров
 
-At inference time you have two choices. Keep the adapter separate and
-compute the LoRA update on the fly. Or merge the adapter into the base
-weights for faster inference.
+На inference два пути. Держать адаптер отдельно и считать обновление
+LoRA на лету. Или влить адаптер в базовые веса — inference станет
+быстрее.
 
 ```
-Separate (training and experimentation):
+Отдельно (обучение и эксперименты):
   output = input @ W + input @ A @ B
-  Flexible. Easy to swap adapters. Slightly slower inference.
+  Гибко. Легко менять адаптеры. Inference чуть медленнее.
 
-Merged (deployment):
+Слито (выкладка в прод):
   W_merged = W + A @ B
   output = input @ W_merged
-  No extra computation. No slowdown. Permanent.
+  Лишних вычислений нет. Замедления нет. Насовсем.
 ```
 
-Merging is a one way operation. After merging you cannot separate the
-adapter from the base weights. But inference is as fast as the original
-model. Most deployments merge before serving.
+Слияние одностороннее. После него адаптер от базовых весов уже не
+отлепить. Зато inference такой же быстрый, как у исходной модели. Перед
+раздачей чаще всего сливают.
 
-## A tiny code example
+## Крошечный пример кода
 
 ```python
 import torch
@@ -172,7 +169,7 @@ class LoRALinear(nn.Module):
         lora = self.lora_b(self.lora_a(x)) * (self.alpha / self.rank)
         return base + lora
 
-# Replace a 768x768 linear layer with LoRA
+# Заменить линейный слой 768×768 на LoRA
 layer = LoRALinear(768, 768, rank=16)
 
 frozen_params = sum(p.numel() for p in layer.parameters() if not p.requires_grad)
@@ -183,11 +180,12 @@ print(f"Trainable parameters: {trainable_params:,}")
 print(f"Compression ratio: {frozen_params / trainable_params:.0f}x")
 ```
 
-## What you need to remember
+## Что запомнить
 
-LoRA adds small trainable matrices to frozen pretrained layers. The
-update is constrained to be low rank. The rank controls capacity versus
-parameter count. The alpha parameter scales the adapter influence.
-Adapters are tiny files that can be swapped at will. Merging eliminates
-inference overhead. LoRA makes fine-tuning accessible on consumer GPUs
-while maintaining most of the quality of full fine-tuning.
+LoRA добавляет маленькие обучаемые матрицы к замороженным
+предобученным слоям. Обновление принудительно низкоранговое. Rank
+управляет ёмкостью против числа параметров. Alpha масштабирует влияние
+адаптера. Адаптеры — крошечные файлы, их можно менять как угодно.
+Слияние убирает накладные расходы на inference. LoRA делает
+fine-tuning доступным на бытовых GPU и почти не теряет качество полного
+fine-tune.

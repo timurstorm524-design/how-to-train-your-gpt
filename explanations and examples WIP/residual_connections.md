@@ -1,178 +1,127 @@
-# Residual Connections: The Gradient Highway
+# Residual connections: шоссе для градиента
 
-## What is it
+## Что это
 
-A residual connection is a shortcut that lets information skip
-past a layer. Instead of replacing the input the layer adds
-something to it.
+`residual` — остаточная связь, обходной путь: выход = вход + слой. Информация может перепрыгнуть слой. Слой не заменяет вход — он к нему что-то прибавляет.
 
 ```
-Without residual:  output = layer(input)
-With residual:     output = input + layer(norm(input))
+Без residual:  output = layer(input)
+С residual:    output = input + layer(norm(input))
 ```
 
-Think of it like editing a document. Without a residual connection
-you throw away the original and write a completely new draft. With
-a residual connection you keep the original and just make small
-fixes on top. The original is always there underneath. The changes
-are incremental.
+Как править текст. Без residual ты выкидываешь черновик и пишешь новый с нуля. С residual ты оставляешь оригинал и сверху кладёшь мелкие правки. Оригинал всегда лежит внизу. Правки — добавки.
 
-This seems like a small difference. It is the single most
-important design choice that makes deep neural networks possible.
-Without residual connections you cannot train a network deeper
-than about twenty layers. With them you can train networks with
-hundreds or even thousands of layers. The difference is not a
-matter of convenience. It is the difference between a model that
-learns and a model that does nothing.
+Кажется мелочью. Это самый важный выбор в чертеже глубоких сетей. Без residual сеть глубже примерно двадцати слоёв не выучить. С ними — сотни и даже тысячи слоёв. Это не удобство. Это разница между моделью, которая учится, и моделью, которая ничего не делает.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `attention` — внимание: модель решает, на какие слова смотреть. `RMSNorm` — нормализация по RMS. `SwiGLU` — активация с вентилем (gate).
 
-Residual connections wrap every sublayer in the transformer block.
-Every attention layer has one. Every feed forward layer has one.
-For a twelve block model there are twenty four residual
-connections.
+## Где живёт
+
+Residual оборачивает каждый подслой в блоке Transformer. У каждого attention — свой. У каждого feed-forward — свой. У модели из двенадцати блоков — двадцать четыре residual-связи.
 
 ```
-Transformer Block:
-  x → RMSNorm → Attention → +x  ← residual here
-    → RMSNorm → SwiGLU   → +x  ← residual here
+Блок Transformer:
+  x → RMSNorm → Attention → +x  ← residual здесь
+    → RMSNorm → SwiGLU   → +x  ← residual здесь
 ```
 
-Without these plus signs the model would not be able to train.
-The first few layers would get no gradient signal and would never
-update. The model would be stuck with random weights forever.
+Без этих плюсов модель не выучится. Первые слои не получат сигнал градиента и никогда не обновятся. Веса навсегда останутся случайными.
 
-## Why we need it: the vanishing gradient problem
+## Зачем: затухание градиента
 
-To understand why residual connections matter we need to
-understand how neural networks learn.
+Чтобы понять residual, надо понять, как нейросеть учится.
 
-When the model makes a prediction and gets it wrong it computes
-a loss. Then it asks how much each weight contributed to that
-loss. This question travels backward through the network from the
-final layer to the first layer. At each layer the signal gets
-multiplied by a number called the weight gradient.
+Модель угадала неправильно — считает лосс. Потом спрашивает: какой вес насколько виноват в этом лоссе. Вопрос бежит назад по сети: от последнего слоя к первому. На каждом слое сигнал умножается на число — градиент по весу.
 
-If the weight gradient is smaller than one the signal shrinks at
-every layer. After going backward through ten layers the signal
-is tiny. After twenty layers it is microscopic. After a hundred
-layers it is essentially zero. The first layers get no learning
-signal at all. They stay random forever.
+Если это число меньше единицы, сигнал на каждом слое сжимается. Через десять слоёв назад он крошечный. Через двадцать — микроскопический. Через сто — по сути ноль. Первые слои не получают сигнала обучения вообще. Остаются случайными навсегда.
 
 ```
-Gradient at layer 1 = gradient at layer 100 × w₁ × w₂ × ... × w₉₉
+Градиент на слое 1 = градиент на слое 100 × w₁ × w₂ × ... × w₉₉
 
-If each weight is 0.5:
-Gradient at layer 1 = gradient at layer 100 × 0.5⁹⁹
-                    = gradient at layer 100 × 0.00000000000000000000000000000016
+Если каждый вес 0.5:
+Градиент на слое 1 = градиент на слое 100 × 0.5⁹⁹
+                    = градиент на слое 100 × 0.00000000000000000000000000000016
                     ≈ 0
 ```
 
-This is the vanishing gradient problem. It is why deep networks
-were impossible to train for decades. Researchers tried bigger
-computers and better optimizers but nothing worked. The math of
-multiplying small numbers together always wins.
+Это vanishing gradient — затухание градиента. Поэтому глубокие сети десятилетиями не умели учить. Брали компьютеры мощнее, оптимизаторы умнее — не помогало. Математика умножения маленьких чисел всегда побеждает.
 
-Residual connections solve this by adding a second path. The
-gradient can travel backward through the layer like before. Or it
-can skip the layer entirely and go straight to the input.
+Residual чинит это второй дорожкой. Градиент может бежать назад через слой, как раньше. Или перепрыгнуть слой и пойти прямо ко входу.
 
 ```
-Without residual:
+Без residual:
   output = layer(input)
-  gradient path: input ← layer ← loss (must go through layer)
+  путь градиента: input ← layer ← loss (только через слой)
 
-With residual:
+С residual:
   output = input + layer(input)
-  gradient path: input ← loss (direct path, always gradient of 1.0)
-                input ← layer ← loss (indirect path, may be small)
+  путь градиента: input ← loss (прямая дорога, градиент всегда 1.0)
+                  input ← layer ← loss (обходная, может быть мелкой)
 ```
 
-The direct path always gives a gradient of exactly 1.0. No matter
-how small the layer's gradient is the direct path ensures that
-every layer gets at least some learning signal. The signal never
-vanishes completely.
+Прямая дорога всегда даёт градиент ровно 1.0. Каким бы мелким ни был градиент слоя, прямая дорога гарантирует: каждый слой хоть что-то получит. Сигнал никогда не схлопывается в ноль полностью.
 
-## When was it invented
+## Когда придумали
 
-Residual connections were introduced in 2015 by researchers at
-Microsoft in a paper about image recognition. They showed that a
-152 layer network with residuals outperformed a 19 layer network
-without them. The idea was adopted by the transformer authors in
-2017. Today residual connections are used in virtually every deep
-learning model regardless of architecture.
+Residual придумали в 2015 в Microsoft, в статье про распознавание картинок. Сеть на 152 слоя с residual обогнала сеть на 19 слоёв без них. Авторы Transformer взяли это в 2017. Сегодня residual крутят почти в каждой глубокой модели, какой бы архитектуры она ни была.
 
-## How it works: a concrete example
+## Как это работает на числах
 
-Let us trace a single number flowing through a residual
-connection.
+Проследим одно число через residual.
 
-### Without residual
+### Без residual
 
 ```
-Input x = 2.0
+Вход x = 2.0
 
-The attention layer processes it:
+Слой attention его обработал:
 attention_output = 0.1
 
-Final output = 0.1
+Итоговый выход = 0.1
 ```
 
-The original value of 2.0 is completely gone. The layer replaced
-it. If the layer outputs garbage the garbage becomes the new
-input for the next layer. Garbage in garbage out.
+Исходная двойка исчезла. Слой её заменил. Если слой выдал мусор — мусор станет входом следующего слоя. Мусор на входе, мусор на выходе.
 
-### With residual
+### С residual
 
 ```
-Input x = 2.0
+Вход x = 2.0
 
-RMSNorm normalizes it: norm(x) = 1.5
-The attention layer processes it: attention(norm(x)) = 0.1
+RMSNorm нормализует: norm(x) = 1.5
+Attention обрабатывает: attention(norm(x)) = 0.1
 
-Final output = x + attention(norm(x))
-             = 2.0 + 0.1
-             = 2.1
+Итоговый выход = x + attention(norm(x))
+               = 2.0 + 0.1
+               = 2.1
 ```
 
-The original value of 2.0 is preserved. The layer added a small
-correction of 0.1. The output is very close to the input. If the
-layer outputs garbage the residual connection still passes the
-good input through. The model can survive a bad layer.
+Исходная двойка жива. Слой добавил маленькую правку 0.1. Выход почти как вход. Если слой выдал мусор, residual всё равно пропустит хороший вход дальше. Модель переживает плохой слой.
 
-### What this means for learning
+### Что это значит для обучения
 
-The model does not need to learn the correct output from scratch
-at every layer. It only needs to learn what *change* to make to
-the input. This is a much easier problem.
+Модели не надо с нуля учить правильный выход на каждом слое. Надо выучить только *какую правку* сделать ко входу. Это гораздо проще.
 
 ```
-Learning target without residual: "Produce the number 2.1"
-Learning target with residual:    "Add 0.1 to the input"
+Цель без residual: «Выдай число 2.1»
+Цель с residual:   «Прибавь 0.1 ко входу»
 ```
 
-The second target is easier because the layer starts by outputting
-zero. At initialization with small weights most neural network
-layers output values very close to zero. So the residual block
-behaves like an identity function at first. Nothing changes. Then
-during training the model learns to add meaningful deltas. The
-architecture biases the model toward preserving its input and
-making small improvements. This is exactly what we want.
+Вторая цель легче: слой на старте выдаёт почти ноль. При инициализации с маленькими весами большинство слоёв нейросети выдают значения около нуля. Значит residual-блок сначала ведёт себя как тождественная функция. Ничего не меняется. Потом на обучении модель учится добавлять осмысленные дельты. Архитектура толкает модель: береги вход, правь по чуть-чуть. Именно это нам нужно.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
 import torch.nn as nn
 
-# A simple layer with and without residual
+# ЧТО: один слой без residual и тот же с residual
 class NoResidual(nn.Module):
     def forward(self, x):
-        return torch.tanh(x)  # Just the layer output
+        return torch.tanh(x)  # только выход слоя
 
 class WithResidual(nn.Module):
     def forward(self, x):
-        return x + torch.tanh(x)  # Input plus layer output
+        return x + torch.tanh(x)  # вход плюс выход слоя
 
 x = torch.tensor([2.0, -1.0, 0.5, -3.0])
 
@@ -183,14 +132,14 @@ print(f"Input:           {x}")
 print(f"Without residual: {no_res(x)}")
 print(f"With residual:    {with_res(x)}")
 print()
-print("Without residual the output is bounded between -1 and 1.")
-print("The original information is lost forever.")
+print("Без residual выход зажат между −1 и 1.")
+print("Исходная информация потеряна насовсем.")
 print()
-print("With residual the output is the input plus a small correction.")
-print("The original information is always preserved in the sum.")
+print("С residual выход — вход плюс маленькая правка.")
+print("Исходная информация всегда лежит в сумме.")
 ```
 
-Running this code you will see something like:
+Если запустишь, увидишь примерно такое:
 
 ```
 Input:           tensor([ 2.0000, -1.0000,  0.5000, -3.0000])
@@ -198,15 +147,11 @@ Without residual: tensor([ 0.9640, -0.7616,  0.4621, -0.9950])
 With residual:    tensor([ 2.9640, -1.7616,  0.9621, -3.9950])
 ```
 
-The without residual output is squashed into the range from
-negative one to one. All information about the magnitude of the
-input is gone. The with residual output preserves the original
-values and adds small adjustments on top.
+Без residual выход сплюснут в диапазон от минус единицы до единицы. Вся информация про величину входа пропала. С residual исходные значения живы, сверху лежат маленькие правки.
 
-## The gradient test
+## Проверка градиента
 
-We can actually measure the gradient flow. Let us stack many
-layers and see which one lets the gradient survive.
+Градиентный поток можно измерить. Сложим много слоёв и посмотрим, какой вариант оставляет градиент живым.
 
 ```python
 import torch
@@ -215,7 +160,7 @@ import torch.nn as nn
 x = torch.tensor([1.0], requires_grad=True)
 layer = nn.Linear(1, 1)
 
-# Stack 50 layers WITHOUT residuals
+# ЧТО: 50 слоёв БЕЗ residual. ЗАЧЕМ: увидеть, что градиент умрёт
 current = x
 for _ in range(50):
     current = torch.tanh(layer(current))
@@ -223,7 +168,7 @@ for _ in range(50):
 current.backward()
 print(f"Gradient after 50 layers WITHOUT residuals: {x.grad.item():.10f}")
 
-# Stack 50 layers WITH residuals
+# ЧТО: 50 слоёв С residual. ЗАЧЕМ: градиент должен выжить
 x.grad = None
 current = x
 for _ in range(50):
@@ -233,47 +178,25 @@ current.backward()
 print(f"Gradient after 50 layers WITH residuals:    {x.grad.item():.4f}")
 ```
 
-Running this code you will see something like:
+Если запустишь, увидишь примерно такое:
 
 ```
 Gradient after 50 layers WITHOUT residuals: 0.0000000000
 Gradient after 50 layers WITH residuals:    0.2314
 ```
 
-Without residuals the gradient vanishes completely after fifty
-layers. The first layer cannot learn anything. With residuals the
-gradient is still healthy. Every layer can learn.
+Без residual градиент после пятидесяти слоёв мёртв. Первый слой ничего не выучит. С residual градиент живой. Каждый слой может учиться.
 
-## The mental model
+## Картинка в голове
 
-Think of a deep neural network as trying to learn a complicated
-function. The function might be something like *understand this
-paragraph of text*. Without residuals the network must learn this
-function from scratch at every layer. Each layer must figure out
-the whole thing from the raw input. This is hard.
+Глубокая нейросеть пытается выучить сложную функцию. Функция вроде *понять этот абзац текста*. Без residual сеть должна учить эту функцию с нуля на каждом слое. Каждый слой обязан собрать всё из сырого входа. Это трудно.
 
-With residuals each layer only needs to learn the *difference*
-between perfect output and the current output. The first layer
-learns a little. The second layer refines. The third layer
-refines further. Each layer makes a small improvement on top of
-what came before. This is like sculpting. Start with a block of
-stone. Chip away a little. Chip away a little more. Eventually
-you have a statue. You never threw away the original block. You
-just refined it.
+С residual каждый слой учит только *разницу* между идеальным выходом и текущим. Первый слой учит чуть-чуть. Второй уточняет. Третий уточняет ещё. Каждый слой делает маленькое улучшение поверх того, что уже есть. Как скульптура. Начал с глыбы камня. Сколол чуть. Сколол ещё чуть. В конце статуя. Исходную глыбу ты не выкидывал. Ты её точил.
 
-## What you need to remember
+## Что запомнить
 
-Residual connections let the input skip past each layer and be
-added to the output. This creates a direct path for gradients to
-flow backward through the entire network without being multiplied
-by small numbers at each step.
+Residual даёт входу перепрыгнуть слой и прибавиться к выходу. Получается прямая дорога для градиента назад через всю сеть — без умножения на мелкие числа на каждом шаге.
 
-Without residual connections deep networks suffer from vanishing
-gradients and cannot be trained. With residual connections
-gradients survive even through hundreds of layers. This is why
-GPT-3 can have ninety six layers and still learn effectively. The
-gradient highway stays open from the last layer all the way back
-to the first.
+Без residual глубокие сети страдают от затухания градиента и не учатся. С residual градиент живёт даже через сотни слоёв. Поэтому у GPT-3 девяносто шесть слоёв, и он всё равно учится. Шоссе открыто от последнего слоя до первого.
 
-The fix is one plus sign. Output equals input plus layer output.
-That single addition makes deep learning possible.
+Фикс — один плюс. Выход равен входу плюс выход слоя. Одно сложение делает глубокое обучение возможным.

@@ -1,86 +1,44 @@
-# Gradient Clipping: Preventing Training Explosions
+# Gradient clipping: чтобы обучение не взрывалось
 
-## What is it
+## Что это
 
-Gradient clipping is a safety net. During training the model
-calculates how to change each weight to reduce the loss. These
-change instructions are called gradients. Sometimes a gradient
-gets very large. One particular example in the training data
-sends a shockwave through the network. The weights take a massive
-jump and the model falls off the cliff into a region where the
-loss is astronomical. Training is ruined.
+`gradient clipping` — обрезка слишком большого градиента. Страховочная сетка. На обучении модель считает, как крутить каждый вес, чтобы лосс упал. Эти инструкции и есть градиенты. Иногда градиент становится огромным. Один странный пример в данных шлёт ударную волну по сети. Веса прыгают далеко, модель падает с обрыва в зону, где лосс астрономический. Обучение убито.
 
-Gradient clipping says: no gradient can be larger than a certain
-limit. If the total magnitude of all gradients is too high we
-shrink them proportionally until they fit under the limit. The
-direction of the update stays the same. Only the step size is
-limited. The model takes small safe steps instead of wild leaps.
+Gradient clipping говорит: ни один градиент не имеет права быть больше лимита. Если общая величина всех градиентов слишком большая — сжимаем их пропорционально, пока не влезут под лимит. Направление шага то же. Режется только длина шага. Модель идёт маленькими безопасными шагами, а не дикими скачками.
 
-## Where is it used
+`token` — токен, кусок текста, с которым работает модель. `AdamW` — оптимизатор Adam с отдельным weight decay. `logits` — сырые оценки модели до `softmax` (softmax превращает числа в вероятности, сумма = 1).
 
-Gradient clipping is applied right before the optimizer updates
-the weights. The gradients have already been computed. They are
-about to be used to change the model. At this moment gradient
-clipping checks them and reins in any that have grown too large.
+## Где живёт
+
+Gradient clipping стоит прямо перед тем, как оптимизатор крутит веса. Градиенты уже посчитаны. Сейчас ими поменяют модель. В эту секунду clipping их проверяет и одёргивает тех, кто раздулся.
 
 ```python
-loss.backward()  # Compute gradients
+loss.backward()  # ЧТО: считаем градиенты
 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-optimizer.step()  # Apply clipped gradients
+optimizer.step()  # ЧТО: применяем уже обрезанные градиенты
 ```
 
-It is a single function call. One line of code that can save
-hours of wasted training time.
+Один вызов функции. Одна строка, которая может спасти часы сгоревшего обучения.
 
-## Why we need it
+## Зачем
 
-Language models are trained on text. Some text is unusual. A
-sentence might contain a very rare word. The model has never
-seen it before. The loss for that sentence is very high. The
-gradients that flow backward from that loss are very large. If
-the optimizer applies these large gradients the model's weights
-jump to a completely different configuration. Everything the
-model learned over the past thousand steps is wiped out by one
-unusual sentence.
+Языковые модели учат на тексте. Часть текста странная. В предложении может быть очень редкое слово. Модель его никогда не видела. Лосс на этом предложении огромный. Градиенты, которые бегут назад от этого лосса, огромные. Если оптимизатор применит их как есть, веса модели прыгнут в совсем другую конфигурацию. Всё, что модель выучила за последнюю тысячу шагов, стирает одно странное предложение.
 
-Without gradient clipping the training loss curve has spikes.
-Long periods of steady improvement followed by sudden jumps where
-the loss doubles or triples. After each spike the model must
-recover. Sometimes it never recovers. The gradients were too
-large and the weights went to a place from which there is no
-return. The model produces only garbage from that point forward.
+Без clipping кривая лосса в шипах. Долгие ровные улучшения, потом внезапный скачок: лосс удвоился или утроился. После каждого шипа модель должна отползти назад. Иногда не отползает. Градиенты были слишком большими, веса уехали туда, откуда возврата нет. Дальше модель выдаёт только кашу.
 
-With gradient clipping the loss curve is smooth. The unusual
-sentence still produces larger gradients than normal but those
-gradients are clipped to a safe size. The model takes a slightly
-larger than normal step in the right direction instead of a
-catastrophic leap. Training continues uninterrupted.
+С clipping кривая лосса гладкая. Странное предложение всё равно даёт градиенты крупнее обычных, но их обрезают до безопасного размера. Модель делает чуть больший, чем обычно, шаг в правильную сторону — не катастрофический прыжок. Обучение не прерывается.
 
-## When was it invented
+## Когда придумали
 
-Gradient clipping has been used since the early days of recurrent
-neural networks in the 1990s. RNNs were notorious for gradient
-explosion because they processed sequences one step at a time
-and the gradients multiplied at each step. The problem was
-solved by simply capping gradients at a maximum value. The same
-technique was carried forward to transformers even though
-transformers do not have the same multiplicative problem. It
-turns out that any deep network benefits from gradient clipping
-as a safety measure.
+Gradient clipping крутят с ранних рекуррентных сетей девяностых. RNN славились взрывом градиента: обрабатывали последовательность шаг за шагом, и градиенты на каждом шаге перемножались. Лечили просто: ставили потолок. Тот же приём переехал в Transformer, хотя у Transformer нет того же мультипликативного кошмара. Оказалось: любой глубокой сети clipping не вредит — это страховка.
 
-## How it works
+## Как это работает
 
-Gradient clipping by norm is the standard method. Instead of
-clipping each gradient individually we measure the total size of
-all gradients together and clip them as a group. This preserves
-the relative sizes of different gradients. If one parameter
-needs a large update and another needs a small update the ratio
-between them is preserved even after clipping.
+Стандарт — clipping по норме. Не режем каждый градиент по отдельности. Мерим общий размер всех градиентов вместе и режем пачкой. Относительные размеры разных градиентов сохраняются. Если одному параметру нужен большой апдейт, другому маленький — отношение между ними после обрезки то же.
 
-### Step 1: measure the total gradient magnitude
+### Шаг 1: мерим общую величину градиента
 
-We compute the L2 norm of all gradients. This is the square root
-of the sum of all squared gradients.
+Считаем L2-норму всех градиентов. Это корень из суммы всех квадратов градиентов.
 
 ```python
 total_norm = 0.0
@@ -90,14 +48,11 @@ for p in model.parameters():
 total_norm = total_norm ** 0.5
 ```
 
-If the model has a million parameters with an average gradient of
-0.01 the total norm would be about 100. A total norm of 100 is
-manageable. A total norm of 10000 is dangerous.
+Если у модели миллион параметров и средний градиент 0.01, общая норма около 100. Норма 100 — нормально. Норма 10000 — опасно.
 
-### Step 2: clip if needed
+### Шаг 2: режем, если надо
 
-If the total norm exceeds the maximum allowed we shrink every
-gradient by the same factor.
+Если общая норма больше максимума — сжимаем каждый градиент одним и тем же коэффициентом.
 
 ```python
 max_norm = 1.0
@@ -108,32 +63,24 @@ if total_norm > max_norm:
             p.grad *= scale
 ```
 
-If the total norm was 100 and the maximum is 1 we divide every
-gradient by 100. The largest gradients become 0.01. The smallest
-gradients become even smaller. The direction of the update is
-unchanged. Only the step size changes.
+Норма была 100, максимум 1 — делим каждый градиент на 100. Самые большие становятся 0.01. Самые маленькие становятся ещё меньше. Направление шага то же. Меняется только длина.
 
-### Why max_norm of 1.0
+### Почему max_norm = 1.0
 
-The value 1.0 is the standard for transformer training. It was
-chosen empirically. Smaller values like 0.1 make training too
-slow because the model can only take tiny steps. Larger values
-like 10.0 provide little protection because most gradient norms
-are already below 10. A value of 1.0 catches the dangerous spikes
-without interfering with normal training steps.
+Значение 1.0 — стандарт для обучения Transformer. Его выбрали по опытам. Меньше, вроде 0.1 — обучение слишком медленное: модель может делать только крошечные шаги. Больше, вроде 10.0 — почти не страхует: большинство норм и так ниже 10. Единица ловит опасные шипы и не мешает обычным шагам.
 
-## A tiny code example
+## Крошечный код
 
 ```python
 import torch
 import torch.nn as nn
 
-# Create a small model and some fake gradients
+# ЧТО: крошечная модель и фейковые градиенты
 model = nn.Linear(10, 10)
 loss = model(torch.randn(1, 10)).sum()
 loss.backward()
 
-# Check the gradient norm before clipping
+# ЧТО: норма градиента до обрезки
 total_norm = 0.0
 for p in model.parameters():
     if p.grad is not None:
@@ -142,10 +89,10 @@ total_norm = total_norm ** 0.5
 
 print(f"Gradient norm before clipping: {total_norm:.4f}")
 
-# Clip
+# ЧТО: обрезаем
 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
 
-# Check after
+# ЧТО: норма после обрезки
 total_norm_after = 0.0
 for p in model.parameters():
     if p.grad is not None:
@@ -156,27 +103,14 @@ print(f"Gradient norm after clipping:  {total_norm_after:.4f}")
 print(f"Clipped: {total_norm > 1.0}")
 ```
 
-## What happens without it
+## Что будет без него
 
-Training language models without gradient clipping is playing
-with fire. Most steps will be fine. The gradients will be small
-and the model will learn. But eventually the model will
-encounter a batch of text that produces large gradients. The
-loss will spike. If the model is lucky it will recover. If it is
-unlucky the spike will push the weights into a region where every
-subsequent step also produces large gradients. The loss will
-diverge to infinity and the training run will be lost.
+Учить языковую модель без gradient clipping — играть с огнём. Большинство шагов будут нормальными. Градиенты маленькие, модель учится. Но рано или поздно попадётся пачка текста с огромными градиентами. Лосс шипанёт. Повезёт — модель отползёт. Не повезёт — шип затолкнёт веса в зону, где каждый следующий шаг тоже даёт огромные градиенты. Лосс уйдёт в бесконечность, прогон обучения потерян.
 
-Gradient clipping costs nothing in terms of model quality. It has
-no downside. It is a pure safety measure that prevents a rare but
-catastrophic failure mode. Every production training run uses it.
+Gradient clipping ничего не стоит по качеству модели. Минусов нет. Чистая страховка от редкого, но убийственного сбоя. Каждый боевой прогон обучения его крутит.
 
-## What you need to remember
+## Что запомнить
 
-Gradient clipping limits how much the model's weights can change
-in a single training step. If gradients are too large they are
-scaled down proportionally to a maximum norm. The standard
-maximum is 1.0 for transformer training.
+Gradient clipping ограничивает, насколько веса модели могут измениться за один шаг обучения. Если градиенты слишком большие — их пропорционально сжимают до максимальной нормы. Стандартный потолок для Transformer — 1.0.
 
-One function call. Zero downside. Infinite protection against a
-training killing failure mode. Use it always.
+Один вызов функции. Ноль минусов. Полная защита от сбоя, который убивает обучение. Крути всегда.

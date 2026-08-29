@@ -1,95 +1,92 @@
 # DPO: Direct Preference Optimization
 
-## The short answer
+## Коротко
 
-DPO teaches a model to prefer good responses over bad ones. Instead of
-training a separate reward model like RLHF does DPO works directly
-with pairs of responses. Each training example shows the model a chosen
-response and a rejected response for the same prompt. The model learns
-to increase the probability of the chosen one and decrease the
-probability of the rejected one. No reward model needed. No
-reinforcement learning needed. Just a dataset of preferences and a small
-modification to the training loss.
+DPO (Direct Preference Optimization) учит модель предпочитать хорошие
+ответы плохим. Отдельный reward model — модель награды — как в RLHF
+не нужен. DPO работает сразу с парами ответов. Каждый учебный пример
+показывает выбранный ответ и отвергнутый на один и тот же prompt —
+запрос. Модель учится поднимать вероятность выбранного и опускать
+вероятность отвергнутого. Ни reward model, ни reinforcement learning.
+Только набор предпочтений и небольшая правка loss.
 
-## Where it sits
+## Где это в конвейере
 
-DPO is a fine-tuning method. It takes a base chat model that already
-knows how to follow instructions and improves the quality of its
-responses. RLHF came first. DPO came later and is simpler. Both achieve
-the same goal: making the model's outputs more aligned with what humans
-want.
+DPO — метод fine-tuning, дообучения под задачу. Он берёт базовую
+чат-модель, которая уже умеет следовать инструкциям, и поднимает
+качество ответов. Сначала появился RLHF. DPO пришёл позже и проще. Цель
+одна: выход модели ближе к тому, чего хотят люди.
 
 ```
-Base model (knows language)
-  → Instruction tuning (knows how to follow instructions)
-    → DPO or RLHF (knows which responses are better)
-      → Aligned model (helpful, harmless, honest)
+Базовая модель (знает язык)
+  → Instruction tuning (умеет следовать инструкциям)
+    → DPO или RLHF (умеет отличать лучший ответ)
+      → Выровненная модель (полезная, безопасная, честная)
 ```
 
-## Why DPO replaced RLHF for most teams
+Instruction tuning — обучение на инструкциях. После него модель уже
+понимает, что её просят что-то сделать.
 
-RLHF has three steps. Train a reward model on human preference data.
-Use the reward model to score the language model's outputs. Update the
-language model using reinforcement learning to maximize the reward. Each
-step is complex and error prone. The reward model can be fooled. The RL
-training can be unstable. The whole process requires constant
-monitoring.
+## Почему большинство команд ушло с RLHF на DPO
 
-DPO has one step. Train the language model directly on the preference
-data using a modified loss function. The loss encourages the model to
-increase the probability of chosen responses relative to rejected
-responses. No separate reward model. No RL algorithm. No instability.
-The training loop is the same as standard fine-tuning. Only the loss
-function changes.
+У RLHF три шага. Обучить reward model на человеческих предпочтениях.
+Оценить им выходы языковой модели. Обновить языковую модель
+reinforcement learning так, чтобы награда росла. Каждый шаг сложный и
+легко ломается. Reward model можно обмануть. RL-обучение может плясать.
+Весь процесс надо постоянно сторожить.
 
-## How DPO works
+У DPO один шаг. Учить языковую модель прямо на данных предпочтений
+изменённым loss. Loss толкает модель поднимать вероятность выбранных
+ответов относительно отвергнутых. Отдельного reward model нет. Алгоритма
+RL нет. Нестабильности нет. Цикл тот же, что у обычного fine-tuning.
+Меняется только loss.
 
-DPO compares two responses to the same prompt. One was preferred by a
-human. One was rejected. The model sees both and adjusts its weights to
-make the chosen response more likely and the rejected response less
-likely.
+## Как работает DPO
 
-The DPO loss is a modified cross entropy loss.
+DPO сравнивает два ответа на один prompt. Один человек предпочёл.
+Другой отверг. Модель видит оба и двигает веса: выбранный становится
+вероятнее, отвергнутый — менее.
+
+Loss DPO — изменённая кросс-энтропия.
 
 ```
-Given:
+Дано:
   prompt: "Explain gravity to a child"
   chosen: "Gravity is the force that pulls things toward each other."
   rejected: "Gravity is a fundamental interaction."
 
-The DPO loss:
+Loss DPO:
   log_ratio = log(P(chosen | prompt)) - log(P(rejected | prompt))
   loss = -log(sigmoid(beta * log_ratio))
 ```
 
-The beta parameter controls how strongly the model is pushed toward the
-chosen responses. Higher beta means stronger preference signal. Lower
-beta is more conservative. Typical beta values are 0.1 to 0.5.
+Параметр beta задаёт, насколько сильно модель толкают к выбранным
+ответам. Больше beta — жёстче сигнал предпочтения. Меньше beta —
+осторожнее. Обычно beta от 0.1 до 0.5.
 
-The reference model is the model before DPO training. DPO compares the
-current model's probabilities to the reference model's probabilities.
-This prevents the model from drifting too far from its original
-behavior. Without the reference model the model could learn to repeat
-the chosen responses verbatim. With the reference model it learns the
-general pattern of what makes a good response.
+Reference-модель — это модель до обучения DPO. DPO сравнивает вероятности
+текущей модели с вероятностями reference-модели. Так модель не уезжает
+слишком далеко от исходного поведения. Без reference-модели она могла
+бы выучить выбранные ответы дословно. С reference-моделью она ловит
+общий рисунок хорошего ответа.
 
 ```
-Full DPO loss with reference model:
+Полный loss DPO с reference-моделью:
 
 log_ratio_current = log(P_current(chosen | prompt)) - log(P_current(rejected | prompt))
 log_ratio_ref = log(P_ref(chosen | prompt)) - log(P_ref(rejected | prompt))
 loss = -log(sigmoid(beta * (log_ratio_current - log_ratio_ref)))
 ```
 
-The subtraction of the reference model's log ratio is what makes DPO
-work. It asks: does the current model prefer the chosen response MORE
-than the reference model did. If yes the loss is small. If no the loss
-is large and the model is updated.
+Вычитание log-отношения reference-модели и делает DPO рабочим. Вопрос:
+предпочитает ли текущая модель выбранный ответ СИЛЬНЕЕ, чем это делала
+reference-модель. Да — loss маленький. Нет — loss большой, модель
+обновляют.
 
-## The data format
+## Формат данных
 
-DPO training data is simple. Each example has a prompt, a chosen
-response and a rejected response.
+Данные DPO простые. В каждом примере — prompt, выбранный ответ и
+отвергнутый.
 
 ```json
 {
@@ -99,18 +96,16 @@ response and a rejected response.
 }
 ```
 
-The chosen response is better. Maybe it uses simpler language. Maybe it
-is more complete. Maybe it avoids factual errors. The rejected response
-is worse. Maybe it uses jargon. Maybe it is too brief. Maybe it contains
-a mistake. The model learns from the difference.
+Выбранный ответ лучше. Проще язык. Или полнее. Или без фактических
+ошибок. Отвергнутый хуже. Жаргон. Или слишком короткий. Или с ошибкой.
+Модель учится на разнице.
 
-The quality of DPO training depends entirely on the quality of
-preference pairs. If the rejected response is actually better than the
-chosen one the model learns the wrong lesson. Every preference pair must
-be carefully curated. High quality data is expensive to produce but
-essential for good results.
+Качество обучения DPO целиком сидит в качестве пар предпочтений.
+Отвергнутый на самом деле лучше выбранного — модель учит не тот урок.
+Каждую пару надо собирать аккуратно. Хорошие данные дороги, без них
+толку мало.
 
-## A tiny code example
+## Крошечный пример кода
 
 ```python
 import torch
@@ -119,9 +114,9 @@ import torch.nn.functional as F
 def dpo_loss(policy_model, reference_model, prompt_ids,
              chosen_ids, rejected_ids, beta=0.1):
     """
-    Compute DPO loss for a single preference pair.
-    policy_model is the model being trained.
-    reference_model is frozen and represents pre-DPO behavior.
+    Loss DPO для одной пары предпочтений.
+    policy_model — модель, которую учим.
+    reference_model заморожена и держит поведение до DPO.
     """
     with torch.no_grad():
         ref_chosen_logp = reference_model(chosen_ids)[0].log_softmax(-1).sum()
@@ -138,7 +133,7 @@ def dpo_loss(policy_model, reference_model, prompt_ids,
     return loss
 
 
-# Example usage (conceptual)
+# Пример вызова (схема)
 preference_pairs = [
     {
         "prompt": "Explain gravity to a child.",
@@ -152,8 +147,8 @@ preference_pairs = [
     },
 ]
 
-policy_model = ...  # Your chat model
-reference_model = ...  # Frozen copy of the same model
+policy_model = ...  # Твоя чат-модель
+reference_model = ...  # Замороженная копия той же модели
 
 for pair in preference_pairs:
     prompt_ids = tokenize(pair["prompt"])
@@ -166,42 +161,39 @@ for pair in preference_pairs:
     optimizer.step()
 ```
 
-## DPO versus RLHF
+## DPO против RLHF
 
-| Aspect | RLHF | DPO |
+| Сторона | RLHF | DPO |
 |---|---|---|
-| Steps | 3 (reward model + PPO + KL penalty) | 1 (direct loss) |
-| Stability | Can be unstable. Needs careful tuning | Stable. Standard supervised learning |
-| Compute | Higher. Must run reward model | Lower. Only the policy model |
-| Code complexity | High. PPO implementation is tricky | Low. Modified loss function |
-| Data | Same preference pairs | Same preference pairs |
-| Quality | Established. Used by ChatGPT | Comparable in many benchmarks |
+| Шаги | 3 (reward model + PPO + штраф KL) | 1 (прямой loss) |
+| Стабильность | Может плясать. Нужна тонкая настройка | Стабильно. Обычное обучение с учителем |
+| Счёт | Дороже. Надо гонять reward model | Дешевле. Только policy-модель |
+| Сложность кода | Высокая. PPO писать неприятно | Низкая. Правка loss |
+| Данные | Те же пары предпочтений | Те же пары предпочтений |
+| Качество | Проверено. Так собран ChatGPT | На многих бенчмарках сопоставимо |
 
-DPO has largely replaced RLHF in the open source community. It is
-simpler to implement and achieves comparable results on most benchmarks.
-The main advantage of RLHF is that it can learn from online feedback
-where the model generates responses and humans rate them in real time.
-DPO requires pre collected preference pairs. For offline datasets the
-two methods perform similarly.
+В открытом сообществе DPO по большей части вытеснил RLHF. Проще
+собрать, на большинстве бенчмарков результаты близкие. Главный плюс
+RLHF — можно учиться с живой обратной связи: модель генерирует ответы,
+люди оценивают их сразу. DPO просит заранее собранные пары. На офлайн-
+наборах методы ведут себя похоже.
 
-## When to use DPO
+## Когда брать DPO
 
-Use DPO when you have access to human preference data and want to
-improve the quality of a model's responses beyond what instruction
-tuning alone can achieve. The model must already follow instructions.
-DPO cannot teach a base model to chat. It can only improve the quality
-of a model that already chats.
+Бери DPO, если есть человеческие предпочтения и хочешь поднять качество
+ответов выше того, что даёт один instruction tuning. Модель уже должна
+следовать инструкциям. DPO не научит базовую модель чатиться. Он только
+улучшает ту, которая уже чатится.
 
-Use DPO when you want to reduce harmful outputs or improve factual
-accuracy or make responses more concise or align with specific style
-guidelines. Any quality dimension that can be expressed as a preference
-between two responses can be optimized with DPO.
+Бери DPO, когда хочешь меньше вредных выходов, или больше фактической
+точности, или более сжатые ответы, или стиль под конкретные правила.
+Любое измерение качества, которое можно выразить как предпочтение между
+двумя ответами, можно крутить DPO.
 
-## What you need to remember
+## Что запомнить
 
-DPO trains a model directly on preference pairs without a separate
-reward model. The loss function encourages the model to prefer chosen
-responses over rejected ones. A reference model prevents the model from
-drifting too far from its original behavior. DPO is simpler and more
-stable than RLHF and achieves comparable results. It is the standard
-preference optimization method in the open source community.
+DPO учит модель прямо на парах предпочтений, без отдельного reward
+model. Loss толкает модель предпочитать выбранные ответы отвергнутым.
+Reference-модель не даёт уехать слишком далеко от исходного поведения.
+DPO проще и стабильнее RLHF и даёт сопоставимые результаты. В открытом
+сообществе это обычный способ оптимизации предпочтений.

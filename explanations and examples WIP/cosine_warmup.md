@@ -1,29 +1,27 @@
-# Cosine Warmup: The Learning Rate Schedule
+# Cosine warmup: расписание learning rate
 
-## What is it
+## Коротко
 
-The cosine warmup schedule controls how the learning rate changes
-during training. It starts low and rises to a peak. Then it
-gradually falls following a cosine curve. By the end of training
-the learning rate is very small and the model settles into a fine
-minimum.
+`cosine warmup` — расписание: сначала разгон learning rate, потом
+косинусное затухание. `learning rate` — размер шага. Расписание решает,
+как этот шаг меняется по ходу обучения. Старт низкий, потом выход на
+пик. Дальше learning rate плавно падает по косинусной кривой. К концу
+обучения шаг совсем маленький, и модель садится в тонкий минимум.
 
-Think of it like learning to ride a bicycle. At first you go very
-slowly. You wobble. You get a feel for the balance. Once you have
-some stability you push harder and go faster. As you approach your
-destination you slow down again to make a precise stop. You do
-not sprint from the start and slam the brakes at the end.
+Как учиться ездить на велосипеде. Сначала еле едешь. Шатайся. Лови
+баланс. Когда уже держишься — жми сильнее и быстрее. К финишу снова
+сбрось скорость, чтобы остановиться точно. Не срывайся с места спринтом
+и не бьёшь по тормозам в последний момент.
 
-Cosine warmup does the same thing for neural network training. The
-model starts slow to find its balance. It accelerates to full
-speed once stable. It decelerates at the end to land softly on
-the best possible solution.
+Cosine warmup делает то же самое с обучением сети. Модель стартует
+медленно и ловит баланс. Потом разгоняется до полной скорости. В конце
+тормозит, чтобы мягко сесть в лучшее решение, какое получится.
 
-## Where is it used
+## Куда это встаёт
 
-The schedule controls the learning rate parameter inside the
-optimizer. Every training step the schedule computes a new
-learning rate and assigns it to the optimizer.
+Расписание крутит параметр learning rate внутри оптимизатора. На каждом
+шаге обучения оно считает новый learning rate и кладёт его в
+оптимизатор.
 
 ```python
 scheduler = CosineWarmupScheduler(optimizer, warmup=2000, max_steps=100000)
@@ -32,75 +30,70 @@ for step in range(max_steps):
     loss = model(batch)
     loss.backward()
     optimizer.step()
-    scheduler.step()  # Update learning rate every step
+    scheduler.step()  # Каждый шаг обновляем learning rate
     optimizer.zero_grad()
 ```
 
-## Why we need it
+## Зачем это нужно
 
-A constant learning rate seems simpler. Why not just pick one
-value and train the whole way. Two reasons.
+Постоянный learning rate кажется проще. Зачем не взять одно число и
+учить так до конца. Две причины.
 
-First early training is chaotic. The model's weights are random.
-The gradients are large and noisy. Large learning rates at the
-start can send the model flying off in random directions. The
-warmup phase lets the model find its footing before taking large
-steps.
+Сначала обучение хаотичное. Веса случайные. Градиенты большие и шумные.
+Большой learning rate в начале швыряет модель в случайные стороны.
+Фаза warmup — разгона — даёт модели встать на ноги, прежде чем шагать
+широко.
 
-Second late training is about precision. After thousands of steps
-the model is close to a good solution. Large steps would overshoot
-the minimum and bounce around it forever. The decay phase lets
-the model take tiny careful steps to settle into the exact best
-position.
+Потом обучение про точность. После тысяч шагов модель уже рядом с
+хорошим решением. Большие шаги перелетят минимум и будут прыгать вокруг
+него вечно. Фаза decay — затухания — даёт крошечные аккуратные шаги,
+чтобы сесть ровно в лучшую точку.
 
-A constant learning rate would be either too large for the start
-or too small for the middle. Warmup plus decay is the only way to
-have both stability at the start and precision at the end.
+Постоянный learning rate будет либо слишком большим в начале, либо
+слишком маленьким в середине. Warmup плюс decay — единственный способ
+иметь и устойчивость на старте, и точность в конце.
 
-## When was it invented
+## Когда придумали
 
-Learning rate warmup was used for the original transformer in
-2017. The authors noticed that training was unstable in the first
-few thousand steps without it. Cosine decay was introduced around
-the same time as an alternative to step decay schedules which
-drop the learning rate abruptly at predetermined intervals. Step
-decay works but the sudden drops can disturb the model. Cosine
-decay is smooth and continuous. GPT-3 used cosine warmup. LLaMA
-used cosine warmup. It is the standard for language model
-training.
+Warmup для learning rate ставили уже в исходном Transformer в 2017.
+Авторы заметили: без него первые несколько тысяч шагов обучение
+шатается. Cosine decay — косинусное затухание — появилось примерно тогда
+же как замена step decay, ступенчатому расписанию, которое резко роняет
+learning rate в заранее выбранные моменты. Step decay работает, но
+внезапные падения дёргают модель. Cosine decay гладкий и непрерывный.
+GPT-3 учился с cosine warmup. LLaMA учился с cosine warmup. Для языковых
+моделей это стандарт.
 
-## How it works
+## Как работает
 
-The schedule has three phases. Each phase is a simple
-mathematical formula.
+В расписании три фазы. Каждая — простая формула.
 
-### Phase 1: Linear warmup
+### Фаза 1: линейный warmup
 
-The learning rate starts at zero and increases linearly to the
-maximum value.
+Learning rate стартует с нуля и линейно растёт до максимума.
 
 ```python
 if step < warmup_steps:
     lr = max_lr * step / warmup_steps
 ```
 
-Example with warmup_steps of 2000 and max_lr of 0.0003:
+Пример: `warmup_steps` равен 2000, `max_lr` равен 0.0003:
 
 ```
-Step 0:    lr = 0.0003 × (0 / 2000) = 0.0
-Step 500:  lr = 0.0003 × (500 / 2000) = 0.000075
-Step 1000: lr = 0.0003 × (1000 / 2000) = 0.00015
-Step 2000: lr = 0.0003 × (2000 / 2000) = 0.0003
+Шаг 0:    lr = 0.0003 × (0 / 2000) = 0.0
+Шаг 500:  lr = 0.0003 × (500 / 2000) = 0.000075
+Шаг 1000: lr = 0.0003 × (1000 / 2000) = 0.00015
+Шаг 2000: lr = 0.0003 × (2000 / 2000) = 0.0003
 ```
 
-Every step the learning rate grows by the same tiny amount. No
-sudden jumps. The model has two thousand steps to get stable
-before it reaches full speed.
+Каждый шаг learning rate растёт на одну и ту же крошку. Скачков нет.
+У модели две тысячи шагов, чтобы стабилизироваться, прежде чем выйти
+на полную скорость.
 
-### Phase 2: Cosine decay
+### Фаза 2: cosine decay
 
-After warmup the learning rate follows a cosine curve from the
-maximum down to a minimum.
+После warmup learning rate едет по косинусной кривой от максимума к
+минимуму.
 
 ```python
 if step < max_steps:
@@ -109,35 +102,34 @@ if step < max_steps:
     lr = min_lr + (max_lr - min_lr) × cosine_decay
 ```
 
-The progress variable goes from zero to one over the remaining
-steps. The cosine function creates a smooth S shape curve.
+Переменная `progress` идёт от нуля к единице по оставшимся шагам.
+Косинус рисует гладкую S-кривую.
 
 ```
-Step 2000:  progress = 0.0, cosine = 1.0, lr = 0.0003
-Step 25000: progress = 0.23, cosine = 0.75, lr = 0.000225
-Step 50000: progress = 0.49, cosine = 0.25, lr = 0.000075
-Step 100000: progress = 1.0, cosine = 0.0, lr = 0.00001
+Шаг 2000:   progress = 0.0, cosine = 1.0, lr = 0.0003
+Шаг 25000:  progress = 0.23, cosine = 0.75, lr = 0.000225
+Шаг 50000:  progress = 0.49, cosine = 0.25, lr = 0.000075
+Шаг 100000: progress = 1.0, cosine = 0.0, lr = 0.00001
 ```
 
-The learning rate falls slowly at first then faster in the middle
-then slowly again at the end. The minimum is usually 0.00001
-which is thirty times smaller than the peak. This tiny rate at
-the end lets the model refine its weights with extreme precision.
+Learning rate сначала падает медленно, в середине быстрее, в конце
+снова медленно. Минимум обычно 0.00001 — в тридцать раз меньше пика.
+Этот крошечный шаг в конце даёт модели довести веса с очень высокой
+точностью.
 
-### Phase 3: Minimum
+### Фаза 3: минимум
 
-After max_steps the learning rate stays at the minimum forever.
+После `max_steps` learning rate навсегда остаётся на минимуме.
 
 ```python
 lr = min_lr
 ```
 
-The model continues to learn but at a glacial pace. Each step
-makes almost no difference. This is intentional. The model has
-already learned everything it needs. The remaining steps just
-polish.
+Модель ещё учится, но ледниковым темпом. Каждый шаг почти ничего не
+меняет. Так и задумано. Всё нужное она уже выучила. Остальные шаги
+только полируют.
 
-## A tiny code example
+## Маленький пример кода
 
 ```python
 import math
@@ -162,18 +154,18 @@ for step in range(max_steps):
 
 plt.figure(figsize=(10, 4))
 plt.plot(lrs)
-plt.xlabel('Training Step')
-plt.ylabel('Learning Rate')
-plt.title('Cosine Warmup Schedule')
+plt.xlabel('Шаг обучения')
+plt.ylabel('Learning rate')
+plt.title('Расписание cosine warmup')
 plt.grid(True, alpha=0.3)
 plt.tight_layout()
 plt.savefig('lrs_curve.png', dpi=100)
-print("The curve rises from 0 over 2000 warmup steps")
-print("then decays along a cosine curve for 98000 steps")
-print("and stays at the minimum from step 100000 onward")
+print("Кривая растёт с 0 за 2000 шагов warmup")
+print("потом затухает по косинусу ещё 98000 шагов")
+print("и с шага 100000 держится на минимуме")
 ```
 
-## The shape of the curve
+## Форма кривой
 
 ```
 Learning rate
@@ -187,23 +179,20 @@ Learning rate
      |..                                            ...........
 0.0  +----+----+----+----+----+----+----+----+----+----+---->
      0   10k  20k  30k  40k  50k  60k  70k  80k  90k  100k
-                             Training steps
+                             Шаги обучения
 ```
 
-The curve rises steeply during warmup. It stays near the peak for
-a while. Then it starts a gentle descent that accelerates in the
-middle and flattens at the end. The minimum is reached exactly at
-the final training step. Not before. Not after.
+На warmup кривая круто растёт. Потом какое-то время держится у пика.
+Дальше мягкий спуск: в середине быстрее, в конце выполаживается.
+Минимум ровно на последнем шаге обучения. Не раньше. Не позже.
 
-## What you need to remember
+## Что запомнить
 
-Cosine warmup scheduling controls the learning rate across the
-entire training run. The rate starts at zero and warms up to a
-peak. Then it decays along a cosine curve to a minimum. The
-schedule is smooth and continuous with no sudden drops.
+Cosine warmup крутит learning rate на всём прогоне. Старт с нуля,
+разгон до пика. Потом затухание по косинусной кривой до минимума.
+Расписание гладкое и непрерывное, без резких падений.
 
-Warmup prevents instability at the start of training when
-gradients are chaotic. Decay allows precision at the end when the
-model is close to the solution. Together they make training both
-stable and precise. Every modern language model uses this
-schedule.
+Warmup спасает от шатания в начале, когда градиенты хаотичные. Decay
+даёт точность в конце, когда модель уже рядом с решением. Вместе они
+делают обучение и устойчивым, и точным. Так учат каждую современную
+языковую модель.

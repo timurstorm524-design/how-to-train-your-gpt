@@ -1,226 +1,234 @@
-# Chapter 9 — Inference: Making It Talk
+# Глава 9 — Inference: модель начинает говорить
 
-## How Generation Is Different from Training
+`inference` — генерация: модель уже не учится, только пишет текст.
 
-| Aspect | Training | Inference (Generation) |
+## Чем генерация не похожа на обучение
+
+| Сторона | Training | Inference (генерация) |
 |---|---|---|
-| **Goal** | Learn to predict next token correctly | Actually generate new text |
-| **Input** | Full sequence with target | Prompt only (no target) |
-| **Teacher forcing** | Yes — show correct answer | No — model generates its own future |
-| **Forward pass** | One pass for whole sequence | One pass PER new token |
-| **Speed** | Fast (batch parallel) | Slow (sequential token-by-token) |
-| **Causal mask** | Prevents seeing future tokens | Future tokens don't exist yet |
-| **Dropout** | Active (for regularization) | Disabled (for deterministic output) |
-| **Gradient** | Yes (backward pass) | No (no learning happening) |
+| **Цель** | Научиться правильно угадывать следующий токен | Реально написать новый текст |
+| **Вход** | Вся последовательность плюс цель | Только промпт (цели нет) |
+| **Teacher forcing** | Да — подсовываем правильный ответ | Нет — модель сама пишет своё будущее |
+| **Прямой проход** | Один на всю последовательность | Один на КАЖДЫЙ новый токен |
+| **Скорость** | Быстро (batch параллельно) | Медленно (токен за токеном) |
+| **Causal mask** | Нельзя смотреть в будущие токены | Будущих токенов ещё нет |
+| **Dropout** | Включён (регуляризация) | Выключен (чтобы выход не плясал зря) |
+| **Gradient** | Да (обратный проход) | Нет (учиться уже нечему) |
 
-## The Naive Generation Loop
+## Наивный цикл генерации
 
-Our simplest implementation (loops over all tokens every step):
+Самая простая реализация (каждый шаг гоняет все токены заново):
 
 ```python
 for _ in range(max_new_tokens):
-    # Recompute the ENTIRE sequence every time!  ← wasteful!
-    logits, _ = model(input_ids)           # Process ALL tokens
-    next_token = sample(logits[:, -1, :])  # Only use LAST prediction
+    # Каждый раз пересчитываем ВСЮ последовательность!  ← зря!
+    logits, _ = model(input_ids)           # Обрабатываем ВСЕ токены
+    next_token = sample(logits[:, -1, :])  # Берём только ПОСЛЕДНЕЕ предсказание
     input_ids = torch.cat([input_ids, next_token], dim=1)
 ```
 
-**Problem:** Token 500 has already been processed 499 times by the time we add token 501!
+`logits` — сырые оценки модели до softmax. `softmax` — превращает logits в вероятности. `sampling` — бросаем кубик по этим вероятностям. `greedy` — всегда берём самый вероятный токен, кубик не бросаем.
 
-## KV Cache — The Biggest Speed-Up
+**Беда:** к тому моменту, как добавляем токен 501, токен 500 уже пересчитали 499 раз.
 
-### The Key Insight
+## KV cache — главный разгон
 
-During autoregressive generation, previously computed Keys and Values don't change. Token 0's K and V are the same whether we're predicting token 1 or token 500.
+`KV cache` — память ключей и значений: старые токены не пересчитываем.
 
-**Without KV Cache:** Recompute K and V for ALL tokens every step.  
-**With KV Cache:** Compute K,V for NEW token only. Append to cache. Reuse old ones.
+### В чём фокус
+
+На авторегрессивной генерации (токен за токеном, каждый смотрит только назад) уже посчитанные Keys и Values не меняются. K и V токена 0 одни и те же — предсказываешь ты токен 1 или токен 500.
+
+**Без KV cache:** каждый шаг заново считаем K и V для ВСЕХ токенов.  
+**С KV cache:** считаем K, V только для НОВОГО токена. Дописываем в кэш. Старые переиспользуем.
 
 ```
-Step 1: Process "The"           → Store K["The"], V["The"] in cache
-Step 2: Process "cat"           → Reuse K,V for "The", compute K,V for "cat"
-Step 3: Process "sat"           → Reuse K,V for "The","cat", compute for "sat"
+Шаг 1: обрабатываем "The"           → кладём K["The"], V["The"] в кэш
+Шаг 2: обрабатываем "cat"           → берём K,V для "The", считаем K,V для "cat"
+Шаг 3: обрабатываем "sat"           → берём K,V для "The","cat", считаем для "sat"
 ...
-Step 500: Process "mat"         → Reuse K,V for 499 tokens, compute 1 new
+Шаг 500: обрабатываем "mat"         → берём K,V 499 токенов, считаем 1 новый
 ```
 
-### Speed Improvement
+### Насколько быстрее
 
-| Sequence Length | Without KV Cache | With KV Cache | Speedup |
+| Длина последовательности | Без KV cache | С KV cache | Ускорение |
 |---|---|---|---|
-| 100 | 5,050 ops | 100 ops | 50× |
-| 500 | 125,250 ops | 500 ops | 250× |
-| 1000 | 500,500 ops | 1000 ops | 500× |
-| 4096 | 8.3M ops | 4096 ops | **2048×** |
+| 100 | 5 050 операций | 100 | 50× |
+| 500 | 125 250 операций | 500 | 250× |
+| 1000 | 500 500 операций | 1000 | 500× |
+| 4096 | 8.3M операций | 4096 | **2048×** |
 
-The longer your generation, the more KV cache matters!
+Чем длиннее генерация, тем сильнее выигрыш от KV cache.
 
-### Memory Cost
+### Цена по памяти
 
-KV cache stores `2 * num_layers * num_heads * seq_len * head_dim` floats:
+KV cache хранит `2 * num_layers * num_heads * seq_len * head_dim` чисел:
 
-For GPT-2 small generating 1000 tokens:
+Для GPT-2 small на 1000 токенов:
+
 ```
-2 × 12 × 12 × 1000 × 64 = 18,432,000 floats
-= 18.4M × 4 bytes (float32) = 73.7 MB
-= 18.4M × 2 bytes (bfloat16) = 36.8 MB
-```
-
-Manageable for small models, but for GPT-3 (96 layers, 96 heads) × 4096 tokens:
-```
-2 × 96 × 96 × 4096 × 128 = 9.66 BILLION floats = 38.6 GB!
+2 × 12 × 12 × 1000 × 64 = 18 432 000 чисел
+= 18.4M × 4 байта (float32) = 73.7 МБ
+= 18.4M × 2 байта (bfloat16) = 36.8 МБ
 ```
 
-This is why long-context inference needs enormous GPU memory or memory-efficient KV cache techniques.
+Для маленьких моделей терпимо. Для GPT-3 (96 слоёв, 96 голов) × 4096 токенов:
 
-### KV Cache Implementation Concept
+```
+2 × 96 × 96 × 4096 × 128 = 9.66 МИЛЛИАРДА чисел = 38.6 ГБ!
+```
+
+Поэтому длинный контекст на inference просит либо огромную GPU-память, либо экономные схемы KV cache.
+
+### Идея реализации
 
 ```python
-# Simplified KV cache (conceptual — not full implementation)
+# Упрощённый KV cache (схема — не полная реализация)
 class GPTWithKVCache(GPT):
     def generate_with_cache(self, input_ids, max_new_tokens):
-        # Prefill: process prompt, store K,V
-        kv_cache = []  # List of (K, V) tuples per layer
-        
-        # First forward: process full prompt
+        # Prefill: прогнали промпт, сохранили K, V
+        kv_cache = []  # Список кортежей (K, V) на каждый слой
+
+        # Первый прямой проход: весь промпт
         logits, new_kv = self.forward_with_cache(input_ids, kv_cache=None)
-        kv_cache = new_kv  # Store for reuse
-        
+        kv_cache = new_kv  # Запоминаем, чтобы переиспользовать
+
         for _ in range(max_new_tokens):
             next_token = sample(logits[:, -1, :])
-            # Forward only the NEW token, reuse cached K,V
+            # Прямой проход только по НОВОМУ токену, старые K, V из кэша
             logits, new_kv = self.forward_with_cache(
-                next_token.unsqueeze(1),  # Only 1 new token!
+                next_token.unsqueeze(1),  # Всего 1 новый токен!
                 kv_cache=kv_cache
             )
-            kv_cache = new_kv  # Append new K,V to cache
+            kv_cache = new_kv  # Дописали новые K, V в кэш
             input_ids = torch.cat([input_ids, next_token], dim=1)
 ```
 
-## Sampling Strategies — How to Pick the Next Token
+## Как выбрать следующий токен
 
-### Greedy Sampling (temperature = 0)
+### Greedy (temperature = 0)
 
-Always pick the single MOST likely token.
+Всегда берём ОДИН самый вероятный токен.
 
 ```
-Prompt: "The cat sat on the"
+Промпт: "The cat sat on the"
 Logits: [the: 9.2,  a: 8.1,  my: 3.2,  their: 1.1, ...]
-                                ↑ always pick this
-Result: "The cat sat on the mat. The cat sat on the mat. The cat..."  ← repeats!
+                                ↑ всегда вот этот
+Результат: "The cat sat on the mat. The cat sat on the mat. The cat..."  ← зациклилось!
 ```
 
-**Problem:** Deterministic → same prompt always gives same output. Tends to repeat.
+`temperature` — насколько «горячий» выбор следующего токена. При нуле выбора нет: один и тот же промпт → один и тот же текст. Часто начинаются повторы.
 
-### Temperature Sampling
+### Temperature
 
-Scale logits before softmax. Lower temperature = sharper distribution (more confident picks). Higher = flatter (more random).
+Перед softmax делим logits на температуру. Ниже — распределение острее (модель увереннее). Выше — площе (больше случайности).
 
 ```python
-# Temperature effect on a toy distribution:
-logits = [2.0, 1.0, 0.5, 0.1]  # 4 possible tokens
+# Как температура двигает игрушечное распределение:
+logits = [2.0, 1.0, 0.5, 0.1]  # 4 возможных токена
 
-# T = 0.5 (cold — confident):
+# T = 0.5 (холодно — уверенно):
 scaled = [2.0/0.5, 1.0/0.5, 0.5/0.5, 0.1/0.5]  # → [4.0, 2.0, 1.0, 0.2]
 probs  = softmax([4.0, 2.0, 1.0, 0.2])          # → [0.86, 0.12, 0.02, 0.00]
-# Token 0 has 86% chance — very confident!
+# У токена 0 шанс 86% — очень уверенно!
 
-# T = 1.0 (standard):
+# T = 1.0 (обычная):
 probs = softmax([2.0, 1.0, 0.5, 0.1])           # → [0.56, 0.21, 0.13, 0.10]
-# Token 0 = 56% — balanced distribution
+# Токен 0 = 56% — ровное распределение
 
-# T = 2.0 (hot — creative):
+# T = 2.0 (горячо — творчески):
 scaled = [2.0/2.0, 1.0/2.0, 0.5/2.0, 0.1/2.0]  # → [1.0, 0.5, 0.25, 0.05]
 probs  = softmax([1.0, 0.5, 0.25, 0.05])         # → [0.36, 0.22, 0.22, 0.20]
-# Flatter — token 0 only 36%, tokens 2 and 3 are competitive
+# Площе — у токена 0 только 36%, токены 2 и 3 ещё в игре
 ```
 
-**Same prompt, different temperatures:**
+**Один промпт, разная температура:**
 
 ```
-T=0.2 (focused):  "The capital of France is Paris, which is located in the Île-de-France region."
-T=0.8 (balanced): "The capital of France is Paris, a city known for its art, cuisine, and the Eiffel Tower."
-T=1.5 (creative): "The capital of France is Paris, where baguettes dream of becoming croissants under moonlight."
+T=0.2 (собранно):  "The capital of France is Paris, which is located in the Île-de-France region."
+T=0.8 (середина):  "The capital of France is Paris, a city known for its art, cuisine, and the Eiffel Tower."
+T=1.5 (творчески): "The capital of France is Paris, where baguettes dream of becoming croissants under moonlight."
 ```
 
-### Top-K Sampling
+### Top-k
 
-Only consider the K most likely tokens. Everything else → probability 0.
-
-```
-K=50: Only top 50 tokens. Good default — filters obvious nonsense.
-K=10: Aggressive filter. Tends to be repetitive but never nonsensical.
-K=1:  Same as greedy (always pick #1).
-```
-
-### Top-P (Nucleus) Sampling
-
-Only consider the SMALLEST set of tokens whose cumulative probability exceeds P.
+`top-k` — оставляем только k самых вероятных токенов. Остальным вероятность 0.
 
 ```
-Tokens sorted by probability: [0.45, 0.22, 0.13, 0.08, 0.05, 0.03, 0.02, 0.01, 0.01]
+K=50: только топ-50 токенов. Нормальный дефолт — отсекает явный бред.
+K=10: жёсткий фильтр. Повторяется чаще, но бред почти не выдаёт.
+K=1:  то же, что greedy (всегда берём №1).
+```
+
+### Top-p (nucleus)
+
+`top-p` (nucleus) — берём самый маленький набор токенов, чья сумма вероятностей не меньше P.
+
+```
+Токены по убыванию вероятности: [0.45, 0.22, 0.13, 0.08, 0.05, 0.03, 0.02, 0.01, 0.01]
 
 Top-P = 0.9:
-  Cumulative: 0.45+0.22+0.13+0.08+0.05 = 0.93 > 0.9
-  Keep first 5 tokens. Drop the rest.
+  Нарастающая сумма: 0.45+0.22+0.13+0.08+0.05 = 0.93 > 0.9
+  Оставляем первые 5 токенов. Остальное выкидываем.
 
 Top-P = 0.5:
-  Cumulative: 0.45+0.22 = 0.67 > 0.5
-  Keep first 2 tokens.
+  Нарастающая сумма: 0.45+0.22 = 0.67 > 0.5
+  Оставляем первые 2 токена.
 ```
 
-**Why Top-P over Top-K?** Top-P adapts to the model's confidence:
-- If model is very sure: keeps few tokens (sharp distribution)
-- If model is uncertain: keeps many tokens (flat distribution)
+**Зачем top-p, а не top-k?** Top-p подстраивается под уверенность модели:
+- Модель очень уверена: оставляет мало токенов (острое распределение)
+- Модель плавает: оставляет много токенов (плоское распределение)
 
-Top-K always keeps exactly K tokens regardless of confidence.
+Top-k всегда держит ровно K токенов, уверенность модели ему без разницы.
 
-### Beam Search
+### Beam search
 
-Instead of picking one token at a time, maintain multiple "beams" (candidate sequences):
+`beam search` — держим несколько лучших гипотез сразу, а не один токен за раз:
 
 ```
-Beam width = 3:
+Ширина луча = 3:
 
-Step 1: "The" → 3 best next tokens: ["cat"(0.3), "dog"(0.2), "man"(0.1)]
-Step 2: "The cat" → 3 best continuations: ["sat"(0.4), "is"(0.2), "was"(0.15)]
-        "The dog" → 3 best: ["ran"(0.35), "is"(0.2), "barked"(0.1)]
-        "The man" → 3 best: ["walked"(0.3), "said"(0.25), "is"(0.1)]
-        Pick top 3 overall sequences:
+Шаг 1: "The" → 3 лучших следующих токена: ["cat"(0.3), "dog"(0.2), "man"(0.1)]
+Шаг 2: "The cat" → 3 лучших продолжения: ["sat"(0.4), "is"(0.2), "was"(0.15)]
+        "The dog" → 3 лучших: ["ran"(0.35), "is"(0.2), "barked"(0.1)]
+        "The man" → 3 лучших: ["walked"(0.3), "said"(0.25), "is"(0.1)]
+        Берём 3 лучшие последовательности целиком:
         "The cat sat" (0.3×0.4=0.12), "The dog ran" (0.2×0.35=0.07), ...
 ```
 
-**Beam search**: Higher quality output, but deterministic (same output every time) and slower. Often used for translation, not creative writing.
+**Beam search:** текст обычно аккуратнее, но детерминированный (один и тот же выход) и медленнее. Часто берут для перевода, не для свободного письма.
 
-### Repetition Penalty
+### Штраф за повторы
 
-During generation, penalize tokens that have already appeared:
+`repetition penalty` — штраф за уже сказанные токены. Во время генерации глушим токены, которые недавно мелькали:
 
 ```
-For each candidate token:
-  penalty = 1.0 if token NOT in recent history
-  penalty = 0.5 if token appeared once recently
-  penalty = 0.2 if token appeared multiple times
+Для каждого кандидата:
+  penalty = 1.0  если токена НЕ было в недавней истории
+  penalty = 0.5  если токен мелькнул один раз
+  penalty = 0.2  если токен мелькал много раз
 
 logits = logits * penalty
 ```
 
-This prevents the model from looping: `"I like cats. I like cats. I like cats..."`
+Так модель не зацикливается: `"I like cats. I like cats. I like cats..."`
 
-### Comparison Table
+### Сводка
 
-| Strategy | Randomness | Quality | Speed | Use Case |
+| Стратегия | Случайность | Качество | Скорость | Куда |
 |---|---|---|---|---|
-| **Greedy** (T=0) | None | Good for facts | Fast | Translation, code |
-| **Temperature** | Controllable | Varies | Fast | Creative writing |
-| **Top-K=50** | Low-moderate | Good default | Fast | General generation |
-| **Top-P=0.9** | Adaptive | Good default | Fast | Chat, conversation |
-| **Beam Search** | None | Best | 3-5× slower | Translation, summarization |
-| **T=0.7 + Top-P=0.9** | Moderate | Great | Fast | 🏆 Recommended default |
+| **Greedy** (T=0) | Нет | Хорошо для фактов | Быстро | Перевод, код |
+| **Temperature** | Крутишь сам | Разное | Быстро | Свободное письмо |
+| **Top-K=50** | Низкая–средняя | Нормальный дефолт | Быстро | Обычная генерация |
+| **Top-P=0.9** | Подстраивается | Нормальный дефолт | Быстро | Чат, разговор |
+| **Beam search** | Нет | Лучше всех | в 3–5 раз медленнее | Перевод, краткий пересказ |
+| **T=0.7 + Top-P=0.9** | Средняя | Отлично | Быстро | 🏆 Вот это ставь по умолчанию |
 
-## Full Inference Code
+## Полный код генерации
 
-### Loading a Checkpoint
+### Загрузить чекпоинт
 
 ```python
 import torch
@@ -228,30 +236,30 @@ import torch
 
 def load_checkpoint(checkpoint_path: str, device: torch.device):
     """
-    WHAT: Load a trained GPT model from a saved checkpoint file.
-    WHY: After training, we save model state. To generate text,
-         we need to load this state back — weights, config, everything.
+    ЧТО: поднять обученный GPT из файла чекпоинта.
+    ЗАЧЕМ: после обучения мы сохранили состояние. Чтобы писать текст,
+         надо загрузить его обратно — веса, конфиг, всё.
     """
-    # WHAT: Load the checkpoint dictionary from disk
-    # WHY: map_location ensures it loads to the right device (CPU/GPU)
+    # ЧТО: читаем словарь чекпоинта с диска
+    # ЗАЧЕМ: map_location кладёт тензоры на нужное устройство (CPU/GPU)
     checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
 
-    # WHAT: Recreate the model from the saved config
+    # ЧТО: собираем модель заново из сохранённого конфига
     model = GPT(checkpoint["config"])
 
-    # WHAT: Load the trained weights into the model
-    # WHY: state_dict contains every parameter value learned during training
+    # ЧТО: кладём обученные веса в модель
+    # ЗАЧЕМ: state_dict — это все значения параметров, которые выучились
     model.load_state_dict(checkpoint["model_state_dict"])
 
-    model = model.to(device)  # Move to GPU
-    model.eval()              # Disable dropout for inference
+    model = model.to(device)  # На GPU
+    model.eval()              # Выключить dropout на inference
 
-    print(f"Loaded model from step {checkpoint['step']}, "
-          f"loss: {checkpoint['loss']:.4f}")
+    print(f"Загрузил модель с шага {checkpoint['step']}, "
+          f"лосс: {checkpoint['loss']:.4f}")
     return model
 ```
 
-### Text Generation Wrapper
+### Обёртка генерации
 
 ```python
 def generate_text(
@@ -265,22 +273,22 @@ def generate_text(
     device: torch.device = None,
 ):
     """
-    WHAT: Generate text from a prompt using a trained GPT model.
-    WHY: High-level interface — tokenize → generate → decode.
+    ЧТО: сгенерировать текст по промпту обученным GPT.
+    ЗАЧЕМ: удобный верхний слой — токенизировать → сгенерировать → декодировать.
 
-    Parameter Guide:
-      temperature: 0.2 = factual, 0.8 = balanced, 1.5 = wild
-      top_k:       50 = standard, 10 = conservative, 0 = disabled
-      top_p:       0.9 = recommended, 0.5 = narrow, 1.0 = disabled
+    Памятка по параметрам:
+      temperature: 0.2 = факты, 0.8 = середина, 1.5 = сходит с ума
+      top_k:       50 = обычно, 10 = осторожно, 0 = выключен
+      top_p:       0.9 = бери так, 0.5 = узко, 1.0 = выключен
     """
     device = device or next(model.parameters()).device
 
-    # WHAT: Convert prompt string to token IDs
+    # ЧТО: строка промпта → ID токенов
     input_ids = torch.tensor(
         [tokenizer.encode(prompt)], dtype=torch.long, device=device
     )
 
-    # WHAT: Run autoregressive generation
+    # ЧТО: авторегрессивная генерация
     output_ids = model.generate(
         input_ids=input_ids,
         max_new_tokens=max_new_tokens,
@@ -289,17 +297,19 @@ def generate_text(
         top_p=top_p,
     )
 
-    # WHAT: Convert generated token IDs back to string
+    # ЧТО: ID сгенерированных токенов обратно в строку
     return tokenizer.decode(output_ids[0].tolist())
 ```
 
-### Interactive Generation Example
+### Живой пример
+
+Промпты ниже — вход модели, их не переводим: модель училась на английском.
 
 ```python
-# Load the trained model
+# Поднять обученную модель
 model = load_checkpoint("checkpoints/best_model.pt", device)
 
-# Test different generation strategies
+# Погонять разные стратегии генерации
 prompts = [
     "Once upon a time, in a land far away,",
     "The secret to happiness is",
@@ -308,32 +318,32 @@ prompts = [
 
 for prompt in prompts:
     print(f"\n{'='*60}")
-    print(f"Prompt: {prompt}")
+    print(f"Промпт: {prompt}")
     print(f"{'='*60}")
 
-    # Conservative — good for facts
+    # Осторожно — хорошо для фактов
     text = generate_text(
         model, tokenizer, prompt, temperature=0.3, top_k=20,
     )
-    print(f"\nConservative (T=0.3, K=20):")
+    print(f"\nОсторожно (T=0.3, K=20):")
     print(f"  {text[:300]}")
 
-    # Balanced — good default
+    # Середина — нормальный дефолт
     text = generate_text(
         model, tokenizer, prompt, temperature=0.8, top_k=50, top_p=0.9,
     )
-    print(f"\nBalanced (T=0.8, K=50, P=0.9):")
+    print(f"\nСередина (T=0.8, K=50, P=0.9):")
     print(f"  {text[:300]}")
 
-    # Creative — good for writing
+    # Творчески — хорошо для письма
     text = generate_text(
         model, tokenizer, prompt, temperature=1.3, top_k=100, top_p=0.95,
     )
-    print(f"\nCreative (T=1.3, K=100, P=0.95):")
+    print(f"\nТворчески (T=1.3, K=100, P=0.95):")
     print(f"  {text[:300]}")
 ```
 
 ---
 
-**Previous:** [Chapter 8 — Training](08_training.md)
-**Next:** [Chapter 10 — Full Script](10_full_script.md)
+**Назад:** [Глава 8 — Обучение](08_training.md)
+**Дальше:** [Глава 10 — Целый скрипт](10_full_script.md)

@@ -1,25 +1,29 @@
-# Chapter 5 — Attention: The Secret Sauce
+# Глава 5 — Attention: секретный соус
 
-> *Attention is not just a part of the Transformer. Attention IS the Transformer.*
+> *Attention — не деталь Transformer. Attention и есть Transformer.*
 
-## The 5-Year-Old Analogy
+`Transformer` — архитектура из стопки блоков с attention.
 
-You walk into a crowded party. You want to understand what's happening. You don't listen to **everyone equally**. You pay **more attention** to:
+## Аналогия для пятилетки
 
-- The person you're talking to (high relevance)
-- The person shouting loudly (high importance)
-- The conversation about your favorite topic (high match with your interests)
+Ты заходишь на шумную вечеринку. Хочешь понять, что происходит. Ты **не слушаешь всех одинаково**. Больше внимания — тем, кто:
 
-**Attention is the model's ability to look at ALL words and decide: "How much should I care about this word RIGHT NOW?"**
+- говорит с тобой (высокая релевантность)
+- орёт громче всех (высокая важность)
+- трындит про твою любимую тему (совпало с тем, что ты ищешь)
+
+`Attention` — внимание: умение модели смотреть на **все** слова и решать: «насколько это слово важно **прямо сейчас**?»
+
+Есть ловушка. Если один гость орёт в мегафон, остальные пропадают. Ты слышишь только его. То же самое с оценками attention: если они раздуваются (а они раздуваются, когда `head_dim` — размерность одной головы — большой), `softmax` — превращение чисел в вероятности с суммой 1 — оставляет один вес около 1.0, остальные около 0. Деление на `sqrt(d_k)` (множитель `1/sqrt(d_k)`) — крутилка громкости. Несколько голосов остаются слышны, градиенты не умирают. Зачем именно `sqrt` — в части 4, на числах.
 
 ```mermaid
 graph TD
-    subgraph "Reading: 'The cat chased the mouse because it was hungry'"
-        Q["Query: Who is 'it'?"]
-        Q -->|"🔥 HIGH attention (0.72)"| C["cat"]
-        Q -->|"🤔 MEDIUM attention (0.21)"| M["mouse"]
-        Q -->|"🥶 LOW attention (0.04)"| T["the"]
-        Q -->|"🥶 LOW attention (0.03)"| C2["chased"]
+    subgraph "Читаем: 'The cat chased the mouse because it was hungry'"
+        Q["Query: кто такой 'it'?"]
+        Q -->|"🔥 СИЛЬНОЕ attention (0.72)"| C["cat"]
+        Q -->|"🤔 СРЕДНЕЕ attention (0.21)"| M["mouse"]
+        Q -->|"🥶 СЛАБОЕ attention (0.04)"| T["the"]
+        Q -->|"🥶 СЛАБОЕ attention (0.03)"| C2["chased"]
     end
     style Q fill:#f9a825,stroke:#f57f17,color:#000000
     style C fill:#2e7d32,stroke:#1b5e20,color:#ffffff
@@ -28,56 +32,57 @@ graph TD
 
 ---
 
-## Part 1: Self-Attention — The Core Idea
+## Часть 1: Self-attention — главная идея
 
-### The Problem It Solves
+### Какую задачу это закрывает
 
-Consider this sentence: **"The cat sat on the mat because it was warm."**
+Фраза: **"The cat sat on the mat because it was warm."**
 
-What does **"it"** refer to? The cat? The mat? A human instantly knows "it" = "mat" (because mats are warm, cats are warm-blooded). But how does a computer figure this out?
+К чему относится **"it"**? К коту? К коврику? Человек сразу знает: "it" = "mat" (коврик бывает тёплым, кот и так теплокровный). Как это видит компьютер?
 
-**Before attention (RNNs, LSTMs):** Words were processed one at a time, left to right. By the time the model reached "it", the word "mat" was far in the past — its information had faded.
+**До attention (RNN, LSTM):** слова шли по одному, слева направо. К моменту "it" слово "mat" уже далеко позади — его сигнал выцвел.
 
-**With attention:** The model can look back at ALL previous words simultaneously and decide: "mat" matches "it" best because "warm" is often associated with surfaces/objects.
+**С attention:** модель смотрит на **все** предыдущие слова сразу и решает: "mat" лучше всего стыкуется с "it", потому что "warm" часто живёт рядом с поверхностями и вещами.
 
-### What Self-Attention Computes
+### Что считает self-attention
 
-For every word in a sequence, self-attention creates a **new representation** of that word that is a **weighted mixture of all words in the sequence**:
+Для каждого слова в последовательности self-attention собирает **новое представление** этого слова — **взвешенную смесь всех слов** в последовательности:
 
 ```
 New("it") = 0.72 × cat + 0.21 × mouse + 0.04 × the + 0.03 × chased
 ```
 
-The weights (0.72, 0.21, 0.04, 0.03) are the **attention scores** — they tell us how much each word matters.
+Веса (0.72, 0.21, 0.04, 0.03) — это **оценки attention**. Они говорят, насколько каждое слово сейчас важно.
 
 ---
 
-## Part 2: The Math — From Words to Attention Scores
+## Часть 2: Математика — от слов к оценкам attention
 
-### Step-by-Step Worked Example
+### Разбор на числах, шаг за шагом
 
-Let's trace through attention with **real (simplified) numbers**. We'll use a tiny model with `d_model=4` and `num_heads=2` for clarity.
+Пройдём attention на **настоящих (упрощённых) числах**. Крошечная модель: `d_model` — размерность вектора токена — равен 4, `num_heads` — число голов — равен 2. Так проще видеть.
 
-**Input:** The sentence `"I love dogs"` after tokenization and embedding:
+**Вход:** фраза `"I love dogs"` после `tokenization` — нарезки текста на `token` (куски) — и `embedding` — вектор каждого токена:
+
 ```
 Token 0 ("I"):    [0.5,  0.2, -0.3,  0.8]
 Token 1 ("love"): [0.1, -0.5,  0.7, -0.2]
 Token 2 ("dogs"): [0.9,  0.3, -0.1, -0.5]
 ```
 
-### Step 1: Create Q, K, V from the input
+### Шаг 1: Собрать Q, K, V из входа
 
-Each token's embedding is multiplied by three weight matrices to produce Query, Key, and Value vectors:
+Embedding каждого токена умножается на три матрицы весов. Получаются векторы Query, Key и Value:
 
 ```
-Q = x × W_q    (Query: "What am I looking for?")
-K = x × W_k    (Key:   "What do I have to offer?")
-V = x × W_v    (Value: "My actual content/information")
+Q = x × W_q    (Query — запрос: «что я ищу?»)
+K = x × W_k    (Key — ключ:   «что я могу предложить?»)
+V = x × W_v    (Value — значение: «моё содержимое / информация»)
 ```
 
-These weight matrices `W_q, W_k, W_v` are **learned during training**. Initially random, they gradually learn to project tokens into useful Q/K/V spaces.
+Матрицы `W_q, W_k, W_v` **учатся на training**. Сначала случайные, потом постепенно проецируют токены в полезные пространства Q/K/V.
 
-For our tiny example, let's say after projection (with `head_dim=2`):
+В нашем крошечном примере после проекции (`head_dim=2`):
 
 ```
 Token │ Query (Q)    │ Key (K)      │ Value (V)
@@ -87,17 +92,17 @@ Token │ Query (Q)    │ Key (K)      │ Value (V)
  2:"dogs"│ [ 0.5, -0.4] │ [-0.4,  0.8] │ [ 0.7, -0.1]
 ```
 
-### Step 2: Compute Attention Scores
+### Шаг 2: Посчитать оценки attention
 
-The attention score between token `i` (query) and token `j` (key) is the **dot product**:
+Оценка между токеном `i` (query) и токеном `j` (key) — **скалярное произведение**:
 
 ```
 score(i→j) = Q_i · K_j
 ```
 
-This measures how well token `i`'s query matches token `j`'s key. High dot product = high relevance.
+Это мера, насколько запрос токена `i` совпал с ключом токена `j`. Большое произведение = высокая релевантность.
 
-**Computing scores for token 2 ("dogs") looking at all tokens:**
+**Оценки для токена 2 ("dogs"), когда он смотрит на все токены:**
 
 ```
 score("dogs"→"I")    = Q₂ · K₀ = [0.5, -0.4] · [ 0.6, -0.3] = 0.30 + 0.12 = 0.42
@@ -105,50 +110,52 @@ score("dogs"→"love") = Q₂ · K₁ = [0.5, -0.4] · [ 0.1,  0.5] = 0.05 - 0.2
 score("dogs"→"dogs") = Q₂ · K₂ = [0.5, -0.4] · [-0.4,  0.8] = -0.20 - 0.32 = -0.52
 ```
 
-### Step 3: Scale the scores
+### Шаг 3: Масштабировать оценки
 
-Divide by `sqrt(head_dim)` = `sqrt(2)` ≈ 1.414:
+Делим на `sqrt(head_dim)` = `sqrt(2)` ≈ 1.414. Это и есть `scaled dot-product` — масштабированное скалярное произведение:
 
 ```
-Why? If d_k is large, dot products become large numbers.
-Large numbers → softmax becomes very "peaky" (one value near 1.0,
-rest near 0.0) → gradients vanish → model stops learning.
+Зачем? Если d_k большой, скалярные произведения становятся огромными.
+Огромные числа → softmax становится очень «острым» (одно значение около 1.0,
+остальные около 0.0) → градиенты затухают → модель перестаёт учиться.
 
-Scaling keeps the variance at 1.0 regardless of d_k.
+Масштаб держит дисперсию около 1.0 при любом d_k.
 ```
 
 ```
 Scaled scores: [0.42/1.414, -0.15/1.414, -0.52/1.414] = [0.297, -0.106, -0.368]
 ```
 
-### Step 4: Apply Causal Mask (training only)
+На вечеринке: без деления один орёт в мегафон. С делением ты снова слышишь и собеседника, и интересный разговор в углу.
 
-During training, token at position `i` cannot see tokens at positions `> i`. This means:
+### Шаг 4: Наложить causal mask (только на обучении)
+
+`Causal mask` — маска «не подглядывай в будущее»: токен на позиции `i` не видит токены на позициях `> i`. Значит:
 
 ```
-For token 0 ("I"):    can only see position 0
-For token 1 ("love"): can only see positions 0, 1
-For token 2 ("dogs"): can only see positions 0, 1, 2
+Для токена 0 ("I"):    видит только позицию 0
+Для токена 1 ("love"): видит позиции 0, 1
+Для токена 2 ("dogs"): видит позиции 0, 1, 2
 ```
 
-Future positions are set to `-infinity` (so their softmax becomes 0).
+Будущие позиции ставятся в `-infinity` (после softmax их вес станет 0).
 
-### Step 5: Softmax → Attention Weights
+### Шаг 5: Softmax → веса attention
 
-Convert scores to probabilities that sum to 1:
+Оценки превращаются в вероятности, сумма 1:
 
 ```
 softmax([0.297, -0.106, -0.368]) = [0.53, 0.35, 0.12]
 ```
 
-**Interpretation:** When processing "dogs", the model pays:
-- 53% attention to "I"
-- 35% attention to "love"
-- 12% attention to "dogs" (itself)
+**Как читать:** обрабатывая "dogs", модель отдаёт:
+- 53% внимания "I"
+- 35% внимания "love"
+- 12% внимания "dogs" (себе)
 
-### Step 6: Weighted Sum of Values
+### Шаг 6: Взвешенная сумма Value
 
-Multiply each token's value vector by its attention weight and sum:
+Каждый вектор value умножаем на его вес attention и складываем:
 
 ```
 New("dogs") = 0.53 × V("I") + 0.35 × V("love") + 0.12 × V("dogs")
@@ -158,181 +165,185 @@ New("dogs") = 0.53 × V("I") + 0.35 × V("love") + 0.12 × V("dogs")
             = [0.191, 0.535]
 ```
 
-**This new vector [0.191, 0.535] is the "context-aware" representation of "dogs"** — it now contains information from "I" and "love", weighted by relevance.
+**Новый вектор [0.191, 0.535] — представление "dogs" с контекстом.** В нём уже есть информация из "I" и "love", взвешенная по релевантности.
 
-### The Full Attention Matrix
+### Полная матрица attention
 
-For our 3-token sequence, the complete attention weight matrix:
+Для последовательности из 3 токенов — вся матрица весов:
 
 ```
-         │ "I"    "love"  "dogs"  ← (keys: "what I offer")
+         │ "I"    "love"  "dogs"  ← (keys: «что я предлагаю»)
 ─────────┼──────────────────────
-"I"      │ 1.00   0.00    0.00    ← "I" can only see itself (causal)
-"love"   │ 0.45   0.55    0.00    ← "love" sees "I" and itself
-"dogs"   │ 0.53   0.35    0.12    ← "dogs" sees all three
+   "I"   │ 1.00   0.00    0.00    ← "I" видит только себя (causal)
+"love"   │ 0.45   0.55    0.00    ← "love" видит "I" и себя
+"dogs"   │ 0.53   0.35    0.12    ← "dogs" видит все три
     ↑
-(queries: "what I'm looking for")
+(queries: «что я ищу»)
 ```
 
-This is the **causal attention pattern** — a lower-triangular matrix where each row sums to 1.0. Every token builds its representation from itself and all tokens before it.
+Это **causal-паттерн attention** — нижнетреугольная матрица, в каждой строке сумма 1.0. Каждый токен собирает представление из себя и всех токенов до него.
 
 ---
 
-## Part 3: Multi-Head Attention — Why Multiple Heads?
+## Часть 3: Multi-head attention — зачем несколько голов?
 
-### The Limitation of a Single Head
+`Multi-head attention` — несколько attention параллельно, у каждой свои веса.
 
-With one attention head, the model averages ALL relationships into one representation. But language has many simultaneous relationships:
+### Почему одной головы мало
+
+Одна голова усредняет **все** связи в одно представление. А в языке связи живут одновременно:
 
 ```
 "The teacher gave the student a book because she was proud of him."
 
-Q: Who is "she"?  → teacher (gender agreement)
-Q: Who is "him"?   → student (gender agreement)
-Q: Who gave what?   → teacher → student → book (syntactic roles)
+Q: кто такая "she"?  → teacher (согласование по роду)
+Q: кто такой "him"?   → student (согласование по роду)
+Q: кто кому что дал?  → teacher → student → book (роли в предложении)
 ```
 
-A single head must compress all three answers into one vector — messy, lossy, confused.
+Одна голова должна запихнуть все три ответа в один вектор — каша, потери, путаница.
 
-### Multi-Head: Divide and Conquer
+### Несколько голов: разделяй и властвуй
 
-Instead, we run attention **multiple times in parallel**, each with its own `W_q, W_k, W_v`:
+Гоняем attention **несколько раз параллельно**, у каждой головы свои `W_q, W_k, W_v`:
 
 ```
-Head 1 learns: subject-verb relationships → "teacher" ↔ "gave"
-Head 2 learns: pronoun resolution        → "she" ↔ "teacher"
-Head 3 learns: object relationships      → "student" ↔ "book"
-Head 4 learns: adjective-noun patterns   → "proud" ↔ "teacher"
+Head 1 учит: связи подлежащее–глагол     → "teacher" ↔ "gave"
+Head 2 учит: разрешение местоимений      → "she" ↔ "teacher"
+Head 3 учит: объектные связи             → "student" ↔ "book"
+Head 4 учит: паттерны прилагательное–сущ. → "proud" ↔ "teacher"
 ...
-Head 12: positional patterns, punctuation, etc.
+Head 12: позиционные паттерны, пунктуация и т.д.
 ```
 
-Each head has dimension `d_model / num_heads`. For GPT-2 small: `768 / 12 = 64` dimensions per head.
+Размерность головы: `d_model / num_heads`. У `GPT` (семейство decoder-only моделей) в версии GPT-2 small: `768 / 12 = 64` на голову.
 
 ```mermaid
 graph TD
-    subgraph "Single Input: 'The teacher gave the student a book'"
-        X["Embedding: [768-dim vector]"]
+    subgraph "Один вход: 'The teacher gave the student a book'"
+        X["Embedding: [вектор на 768]"]
     end
 
-    subgraph "12 Parallel Attention Heads"
-        X --> H1["Head 1 (64-dim)<br/>Learns: subject-verb"]
-        X --> H2["Head 2 (64-dim)<br/>Learns: pronoun resolution"]
-        X --> H3["Head 3 (64-dim)<br/>Learns: object relations"]
+    subgraph "12 параллельных голов attention"
+        X --> H1["Head 1 (64-dim)<br/>Учит: подлежащее–глагол"]
+        X --> H2["Head 2 (64-dim)<br/>Учит: местоимения"]
+        X --> H3["Head 3 (64-dim)<br/>Учит: объекты"]
         X --> H4["..."]
-        X --> H12["Head 12 (64-dim)<br/>Learns: positional/local"]
+        X --> H12["Head 12 (64-dim)<br/>Учит: позиция / локальное"]
     end
 
-    H1 --> C["Concatenate<br/>12 × 64 = 768"]
+    H1 --> C["Конкатенация<br/>12 × 64 = 768"]
     H2 --> C
     H3 --> C
     H4 --> C
     H12 --> C
 
-    C --> O["Output Projection<br/>Mix across heads"]
-    O --> OUT["Final: [768-dim]"]
+    C --> O["Выходная проекция<br/>Смешать головы"]
+    O --> OUT["Итог: [768-dim]"]
 ```
 
-### What Heads Actually Learn (from research)
+### Чему головы реально учатся (из исследований)
 
-Analyzing trained GPT-2 models reveals head specializations:
+Разбор обученных GPT-2 показывает специализацию:
 
-- **Early layers (1-3):** Local syntax — adjacent words, punctuation, basic grammar
-- **Middle layers (4-8):** Semantic relationships — subject-verb, object relations, entity tracking
-- **Late layers (9-12):** High-level patterns — topic coherence, negation scope, anaphora resolution
+- **Ранние слои (1–3):** локальный синтаксис — соседние слова, пунктуация, базовая грамматика
+- **Средние слои (4–8):** смысловые связи — подлежащее–глагол, объекты, слежение за сущностями
+- **Поздние слои (9–12):** паттерны выше — связность темы, область отрицания, анафора
 
-Some heads become highly specialized:
-- "Duplicate token heads": Copy the previous token (useful for repetition)
-- "Inhibition heads": Actively suppress attention to certain tokens
-- "Position heads": Attend purely by distance (word N positions away)
+Некоторые головы становятся узкими специалистами:
+- «головы-копиры»: копируют предыдущий токен (удобно для повторов)
+- «головы-тормоза»: активно глушат attention к некоторым токенам
+- «головы позиции»: смотрят чисто по расстоянию (слово через N позиций)
 
 ---
 
-## Part 4: The Scaling Factor — A Critical Detail
+## Часть 4: Масштаб — важная деталь
 
-### Why `1/sqrt(d_k)`?
+### Зачем `1/sqrt(d_k)`?
 
-The attention formula is:
+Формула attention:
 
 ```
 Attention(Q, K, V) = softmax(QK^T / √d_k) × V
 ```
 
-But why divide by `√d_k`? Let's trace the math:
+Почему делить на `√d_k`? Пройдём математику:
 
-**Without scaling:** Each element of `QK^T` is a dot product of two vectors of length `d_k`. If each element of Q and K has mean 0 and variance 1, then:
+**Без масштаба:** каждый элемент `QK^T` — скалярное произведение двух векторов длины `d_k`. Если у элементов Q и K среднее 0 и дисперсия 1, то:
 
 ```
 Var(dot product) = d_k
 ```
 
-So with `d_k = 64`, the dot products have variance 64. Standard deviation = 8. This means typical dot products range from about -24 to +24.
+При `d_k = 64` дисперсия произведений = 64. Стандартное отклонение = 8. Типичные произведения гуляют примерно от −24 до +24.
 
-**Problem:** When numbers are this large, `softmax` becomes extremely peaked — one value approaches 1.0, and all others approach 0.0. The gradient of softmax is near zero everywhere, so the model stops learning.
+**Проблема:** на таких числах `softmax` становится очень острым — одно значение стремится к 1.0, остальные к 0.0. Градиент softmax почти везде ноль, модель перестаёт учиться.
 
-**With scaling:** After dividing by `√64 = 8`, the variance becomes 1.0. Dot products range from about -3 to +3. Softmax produces a smoother distribution, and gradients flow properly.
+**С масштабом:** после деления на `√64 = 8` дисперсия снова 1.0. Произведения гуляют примерно от −3 до +3. Softmax даёт более гладкое распределение, градиенты текут нормально.
 
 ```
-Without scaling:  softmax([24, 8, -16]) = [0.99999988, 0.00000011, 0.00000000]  ← useless!
-With scaling:     softmax([3, 1, -2])   = [0.88, 0.12, 0.01]                    ← useful!
+Без масштаба:  softmax([24, 8, -16]) = [0.99999988, 0.00000011, 0.00000000]  ← бесполезно!
+С масштабом:   softmax([3, 1, -2])   = [0.88, 0.12, 0.01]                    ← полезно!
 ```
+
+Это та же вечеринка: мегафон против нормальной громкости.
 
 ---
 
-## Part 5: Causal Masking — Don't Peek at the Future
+## Часть 5: Causal mask — не подглядывай в будущее
 
-### The Problem
+### Проблема
 
-During training, we show the model: `"The cat sat on the mat"`
+На обучении модели показывают: `"The cat sat on the mat"`
 
-The model's job at position 3 (`"on"`) is to predict `"the"`. But if position 3 can attend to position 5 (`"mat"`), the model can **cheat** — it sees the answer before predicting!
+На позиции 3 (`"on"`) надо предсказать `"the"`. Если позиция 3 может смотреть на позицию 5 (`"mat"`), модель **списывает** — видит ответ до предсказания.
 
-### The Solution: Lower Triangular Mask
+### Решение: нижнетреугольная маска
 
 ```
          │ pos0  pos1  pos2  pos3  pos4
 ─────────┼─────────────────────────────
-pos0     │  ✓     ✗     ✗     ✗     ✗    "The" can only see itself
-pos1     │  ✓     ✓     ✗     ✗     ✗    "cat" sees "The" and itself
-pos2     │  ✓     ✓     ✓     ✗     ✗    "sat" sees first three
-pos3     │  ✓     ✓     ✓     ✓     ✗    "on"  sees first four
-pos4     │  ✓     ✓     ✓     ✓     ✓    "the" sees all five
+pos0     │  ✓     ✗     ✗     ✗     ✗    "The" видит только себя
+pos1     │  ✓     ✓     ✗     ✗     ✗    "cat" видит "The" и себя
+pos2     │  ✓     ✓     ✓     ✗     ✗    "sat" видит первые три
+pos3     │  ✓     ✓     ✓     ✓     ✗    "on"  видит первые четыре
+pos4     │  ✓     ✓     ✓     ✓     ✓    "the" видит все пять
 ```
 
-Implementation: set upper triangle to `-infinity` → after softmax, those positions become 0.0.
+В коде: верхний треугольник = `-infinity` → после softmax эти позиции становятся 0.0.
 
 ```python
-# Before mask:
-attn_scores = [[0.3,  0.5,  0.2, -0.1, -0.4],  # row 0
-               [0.1,  0.4, -0.3,  0.6, -0.2],  # row 1
+# До маски:
+attn_scores = [[0.3,  0.5,  0.2, -0.1, -0.4],  # строка 0
+               [0.1,  0.4, -0.3,  0.6, -0.2],  # строка 1
                ...]
 
-# Apply mask (upper triangle = -inf):
-attn_scores = [[0.3, -inf, -inf, -inf, -inf],  # row 0: only sees pos 0
-               [0.1,  0.4, -inf, -inf, -inf],  # row 1: sees 0,1
-               [0.5, -0.2,  0.3, -inf, -inf],  # row 2: sees 0,1,2
+# Маска (верхний треугольник = -inf):
+attn_scores = [[0.3, -inf, -inf, -inf, -inf],  # строка 0: видит только pos 0
+               [0.1,  0.4, -inf, -inf, -inf],  # строка 1: видит 0,1
+               [0.5, -0.2,  0.3, -inf, -inf],  # строка 2: видит 0,1,2
                ...]
 
-# After softmax:
-attn_weights = [[1.0,  0.0,  0.0,  0.0,  0.0],  # row 0: all weight on itself
-                [0.43, 0.57, 0.0,  0.0,  0.0],  # row 1: split between 0,1
-                [0.42, 0.21, 0.37, 0.0,  0.0],  # row 2: weighted mixture
+# После softmax:
+attn_weights = [[1.0,  0.0,  0.0,  0.0,  0.0],  # строка 0: весь вес на себе
+                [0.43, 0.57, 0.0,  0.0,  0.0],  # строка 1: делят 0 и 1
+                [0.42, 0.21, 0.37, 0.0,  0.0],  # строка 2: взвешенная смесь
                 ...]
 ```
 
-### At Inference Time
+### Во время генерации
 
-During text generation, causal masking is **implicitly maintained** — we generate tokens one at a time, so future tokens simply don't exist yet. The current token can only attend to previously generated tokens.
+На генерации текста causal mask **держится сама**: токены идут по одному, будущих ещё нет. Текущий токен может смотреть только на уже сгенерированные.
 
 ---
 
-## Part 6: Computational Complexity — The O(n²) Problem
+## Часть 6: Сложность — проблема O(n²)
 
-### Why Long Context Is Hard
+### Почему длинный контекст тяжёлый
 
-Attention computes `Q @ K^T`, producing a `[seq_len × seq_len]` matrix:
+Attention считает `Q @ K^T` и получает матрицу `[seq_len × seq_len]`:
 
-| Sequence Length | Attention Matrix Size | Memory (float32) |
+| Длина последовательности | Размер матрицы attention | Память (float32) |
 |---|---|---|
 | 1,024 (GPT-2) | 1,024 × 1,024 | 4 MB |
 | 2,048 (GPT-3) | 2,048 × 2,048 | 16 MB |
@@ -341,23 +352,25 @@ Attention computes `Q @ K^T`, producing a `[seq_len × seq_len]` matrix:
 | 128,000 (Claude 3) | 128K × 128K | 64 GB |
 | 1,000,000 (Gemini) | 1M × 1M | 4 TB |
 
-This quadratic growth is the **fundamental bottleneck** of Transformer models.
+Квадратичный рост — **главное узкое место** моделей Transformer.
 
-### Solutions
+### Как с этим живут
 
-| Method | How It Works | Speedup |
+| Метод | Как работает | Ускорение |
 |---|---|---|
-| **Flash Attention** | Optimize memory access patterns, fuse kernels | 2-4x |
-| **Sparse Attention** | Attend to only √n tokens (local + global) | 10-100x |
-| **Sliding Window** | Attend only to last W tokens (Mistral) | Linear O(n) |
-| **Ring Attention** | Split sequence across GPUs in a ring | Scales with GPUs |
-| **Mamba/SSMs** | Replace attention entirely with state space models | Linear O(n) |
+| **Flash Attention** | Лучше ходить по памяти, сливать ядра | 2–4× |
+| **Sparse Attention** | Смотреть только на √n токенов (локальные + глобальные) | 10–100× |
+| **Sliding Window** | Смотреть только на последние W токенов (Mistral) | Линейно O(n) |
+| **Ring Attention** | Резать последовательность по GPU кольцом | Растёт с числом GPU |
+| **Mamba/SSMs** | Убрать attention, поставить state space models | Линейно O(n) |
 
-Most modern LLMs use **Flash Attention** (Dao et al., 2022) which doesn't change the math — it just makes the computation and memory access vastly more efficient through kernel fusion and tiling.
+Большинство современных LLM берут **Flash Attention** (Dao et al., 2022). Математика та же — быстрее счёт и доступ к памяти за счёт kernel fusion и тайлинга.
 
 ---
 
-## Part 7: Full Multi-Head Attention Code
+## Часть 7: Полный код multi-head attention
+
+В коде ещё два куска, которые уже знакомы по прошлым главам: `RoPE` — поворотное позиционное кодирование (крутит Q и K) — и `dropout` — на обучении случайно обнуляет часть весов, чтобы модель не зазналась.
 
 ```python
 import torch
@@ -368,38 +381,37 @@ import math
 
 class MultiHeadAttention(nn.Module):
     """
-    WHAT: Multi-Head Self-Attention with RoPE and causal masking.
+    ЧТО: Multi-Head Self-Attention с RoPE и causal mask.
 
-    WHY: Transformers would be useless without attention. This is the
-         mechanism that lets each token "look at" every other token and
-         decide how much each matters for understanding the current context.
+    ЗАЧЕМ: Transformer без attention бесполезен. Это механизм,
+         которым каждый токен «смотрит» на каждый другой токен и
+         решает, насколько тот важен для текущего контекста.
 
-         Each attention head:
-         1. Projects input into Query, Key, Value spaces
-         2. Computes Q·K^T / sqrt(d_k) → how well each query matches each key
-         3. Applies causal mask → no peeking at future tokens
-         4. Softmax → converts scores to a probability distribution
-         5. Weighted sum of Values → builds context-aware representation
+         Каждая голова attention:
+         1. Проецирует вход в пространства Query, Key, Value
+         2. Считает Q·K^T / sqrt(d_k) → насколько query совпал с key
+         3. Накладывает causal mask → нельзя подглядывать в будущие токены
+         4. Softmax → оценки становятся распределением вероятностей
+         5. Взвешенная сумма Value → представление с контекстом
 
-         Doing this with multiple heads in parallel lets each head
-         specialize in different linguistic patterns.
+         Несколько голов параллельно — каждая учит свой языковой паттерн.
     """
 
     def __init__(self, d_model: int, num_heads: int, dropout: float = 0.1):
         """
-        Args:
-            d_model:   Total embedding dimension (e.g., 768 for GPT-2 small)
-            num_heads: Number of parallel attention heads (e.g., 12)
-            dropout:   Probability of randomly zeroing attention weights
+        Аргументы:
+            d_model:   Полная размерность embedding (например 768 у GPT-2 small)
+            num_heads: Число параллельных голов attention (например 12)
+            dropout:   Вероятность случайно обнулить веса attention
 
-        WHY: d_model must be divisible by num_heads because each head
-             operates on d_model/num_heads dimensions (64 for GPT-2 small).
-             This split-then-concat strategy lets heads specialize while
-             keeping total parameter count the same as a single large head.
+        ЗАЧЕМ: d_model должен делиться на num_heads: каждая голова
+             работает в d_model/num_heads измерениях (64 у GPT-2 small).
+             Схема «разрезать → склеить» даёт специализацию голов
+             при том же числе параметров, что у одной большой головы.
         """
         super().__init__()
 
-        # WHAT: Validate that heads evenly divide the model dimension
+        # ЧТО: Проверить, что головы ровно делят размерность модели
         assert d_model % num_heads == 0, (
             f"d_model ({d_model}) must be divisible by num_heads ({num_heads}). "
             f"This ensures each head has equal dimension."
@@ -407,196 +419,197 @@ class MultiHeadAttention(nn.Module):
 
         self.d_model = d_model
         self.num_heads = num_heads
-        self.head_dim = d_model // num_heads  # 768/12 = 64 dimensions per head
-                                               # WHY: 64 is the "sweet spot" —
-                                               # enough to capture meaning,
-                                               # small enough for efficient compute
+        self.head_dim = d_model // num_heads  # 768/12 = 64 измерения на голову
+                                               # ЗАЧЕМ: 64 — золотая середина:
+                                               # хватает, чтобы поймать смысл,
+                                               # достаточно мало для быстрого счёта
 
-        # ===== QKV Projection =====
-        # WHAT: One big linear layer that projects input to Q, K, V simultaneously
-        # WHY:  3 separate Linear(768→768) layers = 3 matrix multiplies.
-        #       One combined Linear(768→2304) = 1 bigger matrix multiply.
-        #       On GPU, 1 big operation is much faster than 3 small ones
-        #       due to better parallelism and fewer kernel launches.
-        #       Shape: [d_model, 3 * d_model] = [768, 2304]
+        # ===== Проекция QKV =====
+        # ЧТО: Один большой linear: вход сразу в Q, K, V
+        # ЗАЧЕМ: 3 отдельных Linear(768→768) = 3 умножения матриц.
+        #       Один общий Linear(768→2304) = одно большее умножение.
+        #       На GPU одна большая операция быстрее трёх маленьких:
+        #       лучше параллелизм, меньше запусков ядер.
+        #       Форма: [d_model, 3 * d_model] = [768, 2304]
         self.qkv_proj = nn.Linear(d_model, 3 * d_model, bias=False)
 
-        # ===== Output Projection =====
-        # WHAT: Project concatenated head outputs back to d_model
-        # WHY:  After concatenation: [batch, seq, d_model] but each head's
-        #       output was computed independently. This linear layer MIXES
-        #       information across heads, letting them communicate.
-        #       Without it, heads would stay isolated — like 12 experts
-        #       who never talk to each other.
+        # ===== Выходная проекция =====
+        # ЧТО: Склеенные выходы голов вернуть в d_model
+        # ЗАЧЕМ: После конкатенации: [batch, seq, d_model], но каждая голова
+        #       считала независимо. Этот linear СМЕШИВАЕТ информацию
+        #       между головами — они начинают «разговаривать».
+        #       Без него головы остаются изолированными: 12 экспертов,
+        #       которые никогда не общаются.
         self.out_proj = nn.Linear(d_model, d_model, bias=False)
 
         # ===== RoPE (Rotary Position Embeddings) =====
-        # WHAT: Applies rotation-based position encoding to Q and K only
-        # WHY:  RoPE encodes position into the Q and K vectors so that
-        #       the dot product Q·K naturally depends on RELATIVE position.
-        #       We apply to the head_dim (not d_model) because each head
-        #       needs its own position info in its subspace.
-        #       V does NOT get RoPE because values carry content, not
-        #       position — position is only relevant for deciding
-        #       WHICH values to attend to, not the values themselves.
+        # ЧТО: Поворотное позиционное кодирование — крутит только Q и K
+        # ЗАЧЕМ: RoPE записывает позицию в векторы Q и K так, что
+        #       скалярное произведение Q·K само зависит от ОТНОСИТЕЛЬНОЙ позиции.
+        #       Крутим head_dim (не d_model): каждой голове нужна своя
+        #       позиционная информация в своём подпространстве.
+        #       V RoPE НЕ получает: value несёт содержимое, не позицию.
+        #       Позиция нужна, чтобы решить НА какие value смотреть,
+        #       а не чтобы менять сами value.
         self.rotary = RotaryPositionalEmbedding(self.head_dim)
 
         # ===== Dropout =====
-        # WHAT: Randomly zero out attention weights during training
-        # WHY:  Without dropout, the model can become overconfident —
-        #       one token always dominates attention, ignoring other
-        #       potentially useful context. Dropout forces the model
-        #       to learn redundant attention patterns (backup plans).
-        self.attn_dropout = nn.Dropout(dropout)   # Applied to attention weights
-        self.resid_dropout = nn.Dropout(dropout)  # Applied to final output
+        # ЧТО: На обучении случайно обнулять веса attention
+        # ЗАЧЕМ: Без dropout модель может зазнаться —
+        #       один токен всегда доминирует, остальной полезный
+        #       контекст игнорируется. Dropout заставляет учить
+        #       запасные паттерны attention (план Б).
+        self.attn_dropout = nn.Dropout(dropout)   # На веса attention
+        self.resid_dropout = nn.Dropout(dropout)  # На финальный выход
 
     def forward(self, x: torch.Tensor, mask: torch.Tensor = None) -> torch.Tensor:
         """
-        WHAT: Compute multi-head self-attention.
+        ЧТО: Посчитать multi-head self-attention.
 
-        Input:  x    [batch, seq_len, d_model]  — token embeddings
-                mask [batch, 1, seq, seq]       — causal mask (1=visible, 0=masked)
+        Вход:   x    [batch, seq_len, d_model]  — embedding токенов
+                mask [batch, 1, seq, seq]       — causal mask (1=видно, 0=закрыто)
 
-        Output:      [batch, seq_len, d_model]  — context-aware representations
+        Выход:       [batch, seq_len, d_model]  — представления с контекстом
 
-        The forward pass has 8 steps, each critical:
+        Во forward ровно 8 шагов, каждый важен:
         """
         batch_size, seq_len, _ = x.shape
 
-        # ===== STEP 1: Project input to Q, K, V — all at once =====
-        # WHAT: Linearly transform input into query, key, value spaces
-        # WHY:  Combined projection is faster on GPU than 3 separate ones.
-        #       After this: [batch, seq, 3*d_model] where the last dim
-        #       has Q values first, then K values, then V values.
+        # ===== ШАГ 1: Спроецировать вход в Q, K, V — всё сразу =====
+        # ЧТО: Линейно перевести вход в пространства query, key, value
+        # ЗАЧЕМ: Общая проекция на GPU быстрее трёх отдельных.
+        #       После этого: [batch, seq, 3*d_model], в последней оси
+        #       сначала значения Q, потом K, потом V.
         qkv = self.qkv_proj(x)               # [batch, seq, 3 * d_model]
 
-        # ===== STEP 2: Reshape to expose the head dimension =====
-        # WHAT: Split the 3*d_model into separate Q,K,V and separate heads
-        # WHY:  We need shape [batch, num_heads, seq, head_dim] for
-        #       parallel computation. The reshape + permute does this
-        #       in two efficient operations without data copies.
+        # ===== ШАГ 2: Reshape, чтобы вытащить ось голов =====
+        # ЧТО: Разрезать 3*d_model на отдельные Q,K,V и отдельные головы
+        # ЗАЧЕМ: Нужна форма [batch, num_heads, seq, head_dim] для
+        #       параллельного счёта. Reshape + permute делают это
+        #       двумя эффективными операциями без копирования данных.
         #
-        # Transform: [batch, seq, 3, heads, head_dim]
-        # Then permute: [3, batch, heads, seq, head_dim]
+        # Превратить: [batch, seq, 3, heads, head_dim]
+        # Потом permute: [3, batch, heads, seq, head_dim]
         qkv = qkv.reshape(batch_size, seq_len, 3, self.num_heads, self.head_dim)
         qkv = qkv.permute(2, 0, 3, 1, 4)    # [3, batch, heads, seq, head_dim]
 
-        # WHAT: Unpack the three projections
-        q = qkv[0]  # Query:  [batch, heads, seq, head_dim] — "what I'm looking for"
-        k = qkv[1]  # Key:    [batch, heads, seq, head_dim] — "what I offer to match"
-        v = qkv[2]  # Value:  [batch, heads, seq, head_dim] — "my actual content"
+        # ЧТО: Распаковать три проекции
+        q = qkv[0]  # Query:  [batch, heads, seq, head_dim] — «что я ищу»
+        k = qkv[1]  # Key:    [batch, heads, seq, head_dim] — «что предлагаю для совпадения»
+        v = qkv[2]  # Value:  [batch, heads, seq, head_dim] — «моё содержимое»
 
-        # ===== STEP 3: Apply Rotary Position Embeddings =====
-        # WHAT: Rotate Q and K by position-dependent angles
-        # WHY:  After rotation, the dot product q_i · k_j depends on
-        #       cos(i-j) and sin(i-j) — the RELATIVE distance between
-        #       tokens i and j. This is what we want: attention should
-        #       care about "how far apart are these tokens?" not
-        #       "what are their absolute positions?"
+        # ===== ШАГ 3: Наложить Rotary Position Embeddings =====
+        # ЧТО: Повернуть Q и K на углы, зависящие от позиции
+        # ЗАЧЕМ: После поворота произведение q_i · k_j зависит от
+        #       cos(i-j) и sin(i-j) — ОТНОСИТЕЛЬНОГО расстояния между
+        #       токенами i и j. Это то, что нужно: attention должно
+        #       интересовать «насколько далеко эти токены?», а не
+        #       «какие у них абсолютные позиции?»
         q = self.rotary(q, seq_len)
         k = self.rotary(k, seq_len)
 
-        # ===== STEP 4: Compute attention scores (Q · K^T) =====
-        # WHAT: For each query token, compute dot product with every key token
-        # WHY:  Dot product measures cosine similarity (if vectors normalized).
-        #       Higher dot product = query "wants" what key "offers".
+        # ===== ШАГ 4: Оценки attention (Q · K^T) =====
+        # ЧТО: Для каждого query-токена скалярное произведение с каждым key
+        # ЗАЧЕМ: Скалярное произведение меряет косинусную близость
+        #       (если векторы нормализованы).
+        #       Больше произведение = query «хочет» то, что key «предлагает».
         #
-        #       Shape: [batch, heads, query_seq, key_seq]
-        #       attn_scores[b, h, i, j] = how much token i attends to token j
+        #       Форма: [batch, heads, query_seq, key_seq]
+        #       attn_scores[b, h, i, j] = насколько токен i смотрит на токен j
         #
-        #       DIVIDE BY sqrt(head_dim): critical for stable training.
-        #       Without this, the variance of dot products grows with d_k,
-        #       making softmax too "peaky" → gradients vanish → model dies.
-        #       See Part 4 above for the mathematical derivation.
+        #       ДЕЛИМ НА sqrt(head_dim): критично для стабильного обучения.
+        #       Без этого дисперсия произведений растёт с d_k,
+        #       softmax слишком «острый» → градиенты умирают → модель дохнет.
+        #       Вывод — в части 4 выше.
         attn_scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
 
-        # ===== STEP 5: Apply causal mask — no peeking at future tokens =====
-        # WHAT: Set attention scores to future tokens to -infinity
-        # WHY:  During training, the model must predict token[i+1] from
-        #       tokens[0..i]. If token[i] can see token[i+1], it's like
-        #       seeing the answer before the question — cheating.
+        # ===== ШАГ 5: Causal mask — не подглядывать в будущие токены =====
+        # ЧТО: Оценки к будущим токенам поставить в -infinity
+        # ЗАЧЕМ: На обучении модель должна предсказывать token[i+1] по
+        #       tokens[0..i]. Если token[i] видит token[i+1] — это как
+        #       увидеть ответ до вопроса: списывание.
         #
-        #       -infinity → e^(-inf) = 0.0 after softmax = zero attention
+        #       -infinity → e^(-inf) = 0.0 после softmax = нулевое внимание
         #
-        #       The mask is lower-triangular:
-        #       Token 0 → sees [0]        (itself only)
-        #       Token 1 → sees [0, 1]     (itself + previous)
-        #       Token 2 → sees [0, 1, 2]  (itself + all previous)
-        #       Token 3 → sees [0, 1, 2, 3]
+        #       Маска нижнетреугольная:
+        #       Token 0 → видит [0]        (только себя)
+        #       Token 1 → видит [0, 1]     (себя + предыдущий)
+        #       Token 2 → видит [0, 1, 2]  (себя + все предыдущие)
+        #       Token 3 → видит [0, 1, 2, 3]
         if mask is not None:
             attn_scores = attn_scores.masked_fill(mask == 0, float('-inf'))
 
-        # ===== STEP 6: Softmax — scores become attention weights =====
-        # WHAT: Convert raw scores to a probability distribution over keys
-        # WHY:  softmax(scores)[j] = e^score[j] / sum(e^score[k] for k in all keys)
-        #       This makes all weights:
-        #       - Positive (e^x > 0 always)
-        #       - Sum to 1.0 (proper probability distribution)
-        #       - Differentiable (we can compute gradients through it)
+        # ===== ШАГ 6: Softmax — оценки становятся весами attention =====
+        # ЧТО: Сырые оценки → распределение вероятностей по keys
+        # ЗАЧЕМ: softmax(scores)[j] = e^score[j] / sum(e^score[k] for k in all keys)
+        #       Все веса становятся:
+        #       - положительными (e^x > 0 всегда)
+        #       - с суммой 1.0 (нормальное распределение вероятностей)
+        #       - дифференцируемыми (через них текут градиенты)
         #
-        #       The softmax is applied over the LAST dimension (dim=-1),
-        #       which is the "key" dimension — so each query gets a
-        #       distribution over all keys it can see.
+        #       Softmax по ПОСЛЕДНЕЙ оси (dim=-1),
+        #       это ось «key» — каждый query получает
+        #       распределение по всем видимым keys.
         attn_weights = F.softmax(attn_scores, dim=-1)
         attn_weights = self.attn_dropout(attn_weights)
 
-        # ===== STEP 7: Weighted sum of values =====
-        # WHAT: Mix the value vectors according to attention weights
-        # WHY:  This is WHERE attention actually happens. Each query
-        #       token gets a NEW vector that is a weighted blend of
-        #       all visible value vectors.
+        # ===== ШАГ 7: Взвешенная сумма value =====
+        # ЧТО: Смешать векторы value по весам attention
+        # ЗАЧЕМ: ЗДЕСЬ attention реально случается. Каждый query-токен
+        #       получает НОВЫЙ вектор — взвешенную смесь
+        #       всех видимых векторов value.
         #
-        #       High attention to token j → V_j has large influence
-        #       Low attention to token j → V_j has small influence
+        #       Сильное внимание к токену j → V_j сильно влияет
+        #       Слабое внимание к токену j → V_j почти не влияет
         #
-        #       The result is "context-aware" — each token now "knows"
-        #       about the other relevant tokens in the sequence.
+        #       Результат «знает контекст» — каждый токен теперь
+        #       в курсе других релевантных токенов последовательности.
         #
         #       [batch, heads, seq, head_dim] @ [batch, heads, seq, head_dim]
         #       → [batch, heads, seq, head_dim]
         attn_output = attn_weights @ v
 
-        # ===== STEP 8: Merge heads and project =====
-        # WHAT: Combine all head outputs into one d_model vector per token
-        # WHY:  Currently: [batch, heads, seq, head_dim]
-        #       Need:       [batch, seq, d_model]
+        # ===== ШАГ 8: Склеить головы и спроецировать =====
+        # ЧТО: Собрать выходы всех голов в один вектор d_model на токен
+        # ЗАЧЕМ: Сейчас: [batch, heads, seq, head_dim]
+        #       Нужно:   [batch, seq, d_model]
         #
-        #       Transpose swaps heads and sequence:
+        #       Transpose меняет местами головы и последовательность:
         #       [batch, seq, heads, head_dim]
-        #       Reshape flattens heads×head_dim:
+        #       Reshape сплющивает heads×head_dim:
         #       [batch, seq, d_model]
         #
-        #       The final linear projection lets information flow between
-        #       heads — each head's discoveries can now influence the
-        #       combined representation.
+        #       Финальная линейная проекция пускает информацию между
+        #       головами — открытия каждой головы влияют на
+        #       общее представление.
         attn_output = attn_output.transpose(1, 2).contiguous()
         attn_output = attn_output.reshape(batch_size, seq_len, self.d_model)
 
-        output = self.out_proj(attn_output)   # Mix across heads
-        output = self.resid_dropout(output)   # Regularization
+        output = self.out_proj(attn_output)   # Смешать головы
+        output = self.resid_dropout(output)   # Регуляризация
 
         return output
 
 
 def create_causal_mask(seq_len: int, device: torch.device) -> torch.Tensor:
     """
-    WHAT: Create a causal (lower triangular) attention mask.
-    WHY:  Prevents tokens from attending to future tokens during training.
+    ЧТО: Собрать causal (нижнетреугольную) маску attention.
+    ЗАЧЕМ: На обучении токены не смотрят в будущие токены.
 
-    Visual for seq_len=6:
-        [[✓, ✗, ✗, ✗, ✗, ✗],     Token 0 (first word)
+    Картинка для seq_len=6:
+        [[✓, ✗, ✗, ✗, ✗, ✗],     Token 0 (первое слово)
          [✓, ✓, ✗, ✗, ✗, ✗],     Token 1
          [✓, ✓, ✓, ✗, ✗, ✗],     Token 2
          [✓, ✓, ✓, ✓, ✗, ✗],     Token 3
          [✓, ✓, ✓, ✓, ✓, ✗],     Token 4
-         [✓, ✓, ✓, ✓, ✓, ✓]]     Token 5 (last word — sees everything)
+         [✓, ✓, ✓, ✓, ✓, ✓]]     Token 5 (последнее слово — видит всё)
 
-    ✓ = position is visible (1.0)
-    ✗ = position is masked (0.0, becomes -inf in attention)
+    ✓ = позицию видно (1.0)
+    ✗ = позиция закрыта (0.0, в attention станет -inf)
 
-    Reshaped to [1, 1, seq_len, seq_len] for broadcasting over:
-    - batch dimension (all batches use same mask)
-    - head dimension (all heads use same mask — heads CAN'T see future)
+    Форма [1, 1, seq_len, seq_len] — broadcasting по:
+    - оси batch (у всех батчей одна маска)
+    - оси голов (у всех голов одна маска — головы НЕ видят будущее)
     """
     mask = torch.tril(torch.ones(seq_len, seq_len, device=device))
     return mask.view(1, 1, seq_len, seq_len)
@@ -604,11 +617,11 @@ def create_causal_mask(seq_len: int, device: torch.device) -> torch.Tensor:
 
 ---
 
-## Part 8: What the Model Actually "Sees"
+## Часть 8: Что модель реально «видит»
 
-### Attention Heatmap
+### Тепловая карта attention
 
-For the sentence **"The cat sat on the mat because it was comfortable"**, a trained model's attention might look like:
+Для фразы **"The cat sat on the mat because it was comfortable"** у обученной модели attention может выглядеть так:
 
 ```
          The  cat  sat  on  the  mat  because  it  was  comfortable
@@ -623,61 +636,61 @@ it       ░░░░ ░░░░ ░░░░ ░░░░ ░░░░ ██
 was      ░░░░ ░░░░ ░░░░ ░░░░ ░░░░ ░░░░ ████      ████ ████ ░░░░
 comfort. ░░░░ ░░░░ ░░░░ ░░░░ ░░░░ ░░░░ ░░░░      ░░░░ ████ ████
                                          ↑
-                        "it" pays strong attention to "mat"
-                        (resolving the pronoun reference)
+                        "it" сильно смотрит на "mat"
+                        (разрешило местоимение)
 ```
 
-Notice two patterns:
-1. **Strong diagonal** — every word attends heavily to itself (you always need your own meaning)
-2. **Pronoun resolution** — "it" attends to "mat" (the model correctly identified the referent)
-3. **Causal structure** — bottom-left triangle only, upper-right is zero
+Заметь три вещи:
+1. **Сильная диагональ** — каждое слово сильно смотрит на себя (свой смысл всегда нужен)
+2. **Разрешение местоимения** — "it" смотрит на "mat" (модель нашла антецедент)
+3. **Causal-структура** — только нижний левый треугольник, верхний правый ноль
 
 ---
 
-## Part 9: Attention Variants (Beyond What We Implement)
+## Часть 9: Варианты attention (то, что мы не пишем)
 
-| Variant | What It Does | Used By |
+| Вариант | Что делает | Кто использует |
 |---|---|---|
-| **Self-Attention** | Q, K, V all from same input (this code) | All GPT models |
-| **Cross-Attention** | Q from decoder, K,V from encoder | Original Transformer, T5 |
-| **Grouped Query Attention** | Fewer KV heads than Q heads | LLaMA 2 70B, Mistral |
-| **Multi-Query Attention** | Single KV head shared across all Q heads | PaLM, Gemini |
-| **Flash Attention** | Fused CUDA kernels for O(n²) speedup | Most production LLMs |
-| **Sliding Window** | Attend only to last W tokens | Mistral 7B |
-| **Sparse Attention** | Combination of local + strided patterns | Longformer, BigBird |
+| **Self-Attention** | Q, K, V все из одного входа (этот код) | Все модели GPT |
+| **Cross-Attention** | Q из decoder, K,V из encoder | Оригинальный Transformer, T5 |
+| **Grouped Query Attention** | Меньше KV-голов, чем Q-голов | LLaMA 2 70B, Mistral |
+| **Multi-Query Attention** | Одна KV-голова на все Q-головы | PaLM, Gemini |
+| **Flash Attention** | Слитые CUDA-ядра, ускорение O(n²) | Большинство продакшен LLM |
+| **Sliding Window** | Смотреть только на последние W токенов | Mistral 7B |
+| **Sparse Attention** | Локальные + шагающие паттерны | Longformer, BigBird |
 
 ---
 
-## Attention Flow Diagram
+## Схема потока attention
 
 ```mermaid
 graph TD
-    subgraph Input
-        X["Input Embeddings<br/>batch x seq x 768"]
+    subgraph Input["Вход"]
+        X["Входные embedding<br/>batch x seq x 768"]
     end
 
-    subgraph Projection
-        P["QKV Projection<br/>768 → 2304"]
-        S["Split into Heads<br/>Q,K,V each: batch x 12 x seq x 64"]
+    subgraph Projection["Проекция"]
+        P["Проекция QKV<br/>768 → 2304"]
+        S["Разрезать на головы<br/>Q,K,V каждый: batch x 12 x seq x 64"]
     end
 
-    subgraph Position
-        R["Apply RoPE<br/>(rotate Q and K by position angle)"]
+    subgraph Position["Позиция"]
+        R["Наложить RoPE<br/>(повернуть Q и K на угол позиции)"]
     end
 
-    subgraph Scoring
-        D["Q · K^T / sqrt(64)<br/>batch x 12 x seq x seq<br/>Each cell = relevance score"]
-        M["+ Causal Mask<br/>(upper triangle → -inf)"]
-        SM["Softmax<br/>(scores → probabilities)"]
+    subgraph Scoring["Оценки"]
+        D["Q · K^T / sqrt(64)<br/>batch x 12 x seq x seq<br/>Ячейка = оценка релевантности"]
+        M["+ Causal mask<br/>(верхний треугольник → -inf)"]
+        SM["Softmax<br/>(оценки → вероятности)"]
     end
 
-    subgraph Mixing
-        WV["Weighted Sum @ V<br/>batch x 12 x seq x 64"]
+    subgraph Mixing["Смешивание"]
+        WV["Взвешенная сумма @ V<br/>batch x 12 x seq x 64"]
     end
 
-    subgraph Output
-        C["Concatenate Heads<br/>12 x 64 = 768"]
-        O["Output Projection<br/>768 → 768"]
+    subgraph Output["Выход"]
+        C["Склеить головы<br/>12 x 64 = 768"]
+        O["Выходная проекция<br/>768 → 768"]
     end
 
     X --> P --> S --> R --> D --> M --> SM --> WV --> C --> O
@@ -690,24 +703,24 @@ graph TD
 
 ---
 
-## Summary: The Attention Checklist
+## Итог: чеклист attention
 
-For each token at position `i`, attention:
+Для каждого токена на позиции `i` attention:
 
-- [x] Creates a **Query** ("what am I looking for?")
-- [x] Creates a **Key** for every token ("what do I offer?")
-- [x] Creates a **Value** for every token ("my actual content")
-- [x] Computes **Q_i · K_j** for all visible tokens j ≤ i
-- [x] Scales by **1/√d_k** (prevents gradient vanishing)
-- [x] Masks future tokens (j > i → -inf)
-- [x] Applies **softmax** (converts to probability distribution)
-- [x] Computes **weighted sum of Values** (context-aware representation)
-- [x] Does this **in parallel for multiple heads** (different linguistic patterns)
-- [x] Concatenates and projects heads back to **d_model**
-- [x] Adds **dropout** for regularization
-- [x] Returns output via **residual connection** (handled by TransformerBlock)
+- [x] Собирает **Query** («что я ищу?»)
+- [x] Собирает **Key** для каждого токена («что я предлагаю?»)
+- [x] Собирает **Value** для каждого токена («моё содержимое»)
+- [x] Считает **Q_i · K_j** для всех видимых токенов j ≤ i
+- [x] Масштабирует на **1/√d_k** (чтобы градиенты не затухали)
+- [x] Закрывает будущие токены (j > i → -inf)
+- [x] Гоняет **softmax** (оценки → распределение вероятностей)
+- [x] Считает **взвешенную сумму Value** (представление с контекстом)
+- [x] Делает это **параллельно для нескольких голов** (разные языковые паттерны)
+- [x] Склеивает и проецирует головы обратно в **d_model**
+- [x] Добавляет **dropout** для регуляризации
+- [x] Возвращает выход через **residual** — остаточную связь (это уже TransformerBlock)
 
 ---
 
-**Previous:** [Chapter 4 — Positional Encoding](04_positional_encoding.md)
-**Next:** [Chapter 6 — Transformer Block](06_transformer_block.md)
+**Назад:** [Глава 4 — Позиционное кодирование](04_positional_encoding.md)
+**Дальше:** [Глава 6 — Блок Transformer](06_transformer_block.md)

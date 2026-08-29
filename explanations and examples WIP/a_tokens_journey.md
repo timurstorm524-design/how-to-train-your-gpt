@@ -1,27 +1,27 @@
-# A Token's Journey: One Sentence Through the Entire GPT
+# Путь одного токена: одно предложение через весь GPT
 
-This is the story of one sentence. We will follow it from the moment it
-enters the model as raw text to the moment the model predicts the next
-word. Every number is real. Every step is explained. By the end you will
-see how every piece of the architecture works together.
+Это история одного предложения. Мы проведём его от момента, когда оно
+входит в модель сырым текстом, до момента, когда модель предсказывает
+следующее слово. Каждое число настоящее. Каждый шаг разобран. К концу
+ты увидишь, как все куски архитектуры работают вместе.
 
-## The sentence
+## Предложение
 
 ```
 "The cat sat on the mat"
 ```
 
-Six words. One period. This is our test subject. We want the model to
-read this sentence and predict what word comes next. Maybe *comfortably*.
-Maybe *quietly*. Maybe *and*. The model does not know yet. It will figure
-it out step by step.
+Шесть слов. Одна точка. Наш подопытный. Мы хотим, чтобы модель
+прочитала это предложение и предсказала, какое слово будет дальше.
+Может, *comfortably*. Может, *quietly*. Может, *and*. Модель пока не знает.
+Она разберётся шаг за шагом.
 
-## Step 1: Tokenization
+## Шаг 1: Tokenization
 
-The first thing the model does is break the sentence into tokens. Our
-tokenizer uses the same BPE vocabulary as GPT-2. It has 50257 tokens.
-Each token is a small piece of text. Common words get their own token.
-Punctuation gets its own token.
+Первое, что делает модель — режет предложение на token (токен). Наш
+tokenizer пользуется тем же словарём BPE, что и GPT-2. В нём 50257
+токенов. Каждый token — маленький кусок текста. Частые слова получают
+свой токен. Знаки препинания — тоже.
 
 ```
 "The cat sat on the mat."
@@ -29,21 +29,20 @@ Punctuation gets its own token.
 [464, 3797, 3332, 319, 262, 2603, 13]
 ```
 
-Seven tokens for seven pieces of text. Token 464 is *The* with a capital
-T. Token 3797 is *cat*. Token 3332 is *sat*. Token 319 is *on*. Token
-262 is *the* with a lowercase t. Token 2603 is *mat*. Token 13 is the
-period. Each token is just a number. The model does not know what these
-numbers mean yet.
+Семь токенов на семь кусков текста. Token 464 — это *The* с заглавной
+T. Token 3797 — *cat*. Token 3332 — *sat*. Token 319 — *on*. Token
+262 — *the* со строчной t. Token 2603 — *mat*. Token 13 — точка. Каждый
+token — просто число. Модель пока не знает, что эти числа значат.
 
-## Step 2: Embedding lookup
+## Шаг 2: Поиск embedding
 
-The model has a giant lookup table. It has 50257 rows. Each row is a
-vector of 768 numbers. Row 3797 is the vector for *cat*. Row 2603 is the
-vector for *mat*. The model looks up each token ID and returns its
-vector.
+У модели есть огромная таблица поиска. В ней 50257 строк. Каждая строка —
+вектор из 768 чисел. Это embedding (эмбеддинг) — векторное представление
+токена. Строка 3797 — вектор для *cat*. Строка 2603 — вектор для *mat*.
+Модель берёт каждый token ID и возвращает его вектор.
 
 ```
-Token 464 ("The"):  [ 0.023, -0.451,  0.789, ..., -0.102]  (768 numbers)
+Token 464 ("The"):  [ 0.023, -0.451,  0.789, ..., -0.102]  (768 чисел)
 Token 3797 ("cat"): [ 0.019, -0.443,  0.795, ..., -0.098]
 Token 3332 ("sat"): [-0.231,  0.567, -0.334, ...,  0.445]
 Token 319 ("on"):   [ 0.891,  0.112, -0.334, ...,  0.567]
@@ -52,87 +51,85 @@ Token 2603 ("mat"): [ 0.445, -0.667,  0.223, ..., -0.111]
 Token 13 ("."):     [-0.123,  0.456, -0.789, ...,  0.234]
 ```
 
-We now have a matrix of shape 7 times 768. Seven rows. Seven hundred and
-sixty eight columns. This matrix is the input to the first transformer
-block.
+Теперь у нас матрица формы 7 на 768. Семь строк. Семьсот шестьдесят
+восемь столбцов. Эта матрица — вход в первый блок transformer.
 
-At this point the vectors are random. The model was just initialized.
-*Cat* and *dog* are not near each other yet. Training will fix that. But
-even now the model can process them. The vectors exist. They have shape.
-The math can flow.
+На этом этапе векторы случайные. Модель только что инициализировали.
+*Cat* и *dog* ещё не рядом. Обучение это поправит. Но даже сейчас
+модель может их обработать. Векторы есть. У них есть форма. Математика
+может течь.
 
-## Step 3: The first transformer block
+## Шаг 3: Первый блок transformer
 
-The model has twelve transformer blocks. Each block does the same two
-things. First attention: let every word talk to every other word. Second
-feed forward: let each word think privately about what it heard.
+В модели двенадцать блоков transformer. Каждый блок делает одно и то
+же, в два приёма. Сначала attention (внимание): каждое слово разговаривает
+с каждым другим. Потом feed-forward: каждое слово наедине обдумывает,
+что услышало.
 
-### Step 3a: Multi-head attention
+### Шаг 3a: Multi-head attention
 
-Attention is where the magic happens. The word *sat* needs to understand
-what it is doing in this sentence. It should look at *The* and *cat*
-because they tell it who is sitting. It should look at *on* and *the*
-and *mat* because they tell it where. It should look at the period
-because that tells it the sentence is ending.
+Вот где происходит главное. Слову *sat* нужно понять, что оно делает
+в этом предложении. Ему стоит посмотреть на *The* и *cat* — они говорят,
+кто сидит. Стоит посмотреть на *on*, *the* и *mat* — они говорят, где.
+Стоит посмотреть на точку — она говорит, что предложение кончается.
 
-The attention mechanism has twelve heads. Each head looks at the
-sentence from a different angle. One head might focus on subject-verb
-relationships. Another might focus on prepositional phrases. Another
-might focus on sentence boundaries.
+Механизм attention имеет двенадцать голов. Каждая голова смотрит на
+предложение под своим углом. Одна голова может ловить связи подлежащее–
+сказуемое. Другая — предложные обороты. Третья — границы предложения.
 
-For one head with our seven tokens the model does the following:
+Для одной головы с нашими семью токенами модель делает вот что.
 
-First it projects every token into three spaces. The Query space asks
-what am I looking for. The Key space says what do I have to offer. The
-Value space holds my actual content.
-
-```
-For token "sat" (position 2):
-Q = [ 0.34, -0.12,  0.78, ...]  (64 numbers for this head)
-K = [-0.23,  0.56, -0.41, ...]  (64 numbers)
-V = [ 0.67, -0.89,  0.12, ...]  (64 numbers)
-```
-
-Then it asks every other token: how well does my Query match your Key.
-This is the attention score. A high score means sat really wants what
-that token offers. A low score means sat does not care.
-
-Let us look at the computed scores for sat against every token. Before
-softmax these are raw numbers. Larger is better.
+Сначала она проецирует каждый token в три пространства. Пространство
+Query (Q — запрос) спрашивает: чего я ищу. Пространство Key (K — ключ)
+говорит: что я могу предложить. Пространство Value (V — значение)
+держит моё настоящее содержимое.
 
 ```
-sat attending to "The" (pos 0): score = 0.42  (subject of the sentence)
-sat attending to "cat" (pos 1): score = 0.78  (who is doing the sitting)
-sat attending to "sat" (pos 2): score = 0.15  (itself, always some self attention)
-sat attending to "on"  (pos 3): score = 0.31  (where the sitting happens)
-sat attending to "the" (pos 4): score = 0.22
-sat attending to "mat" (pos 5): score = 0.28  (the object under the cat)
-sat attending to "."   (pos 6): score = 0.05  (punctuation, least important)
+Для токена "sat" (позиция 2):
+Q = [ 0.34, -0.12,  0.78, ...]  (64 числа для этой головы)
+K = [-0.23,  0.56, -0.41, ...]  (64 числа)
+V = [ 0.67, -0.89,  0.12, ...]  (64 числа)
 ```
 
-The word *cat* gets the highest score. This makes sense. The verb *sat*
-needs to know who is sitting. *cat* is the subject. *on* and *mat* are
-also relevant but less critical. The period is irrelevant to
-understanding the action.
+Потом она спрашивает каждый другой token: насколько мой Query совпадает
+с твоим Key. Это оценка attention. Высокая оценка значит, что sat очень
+хочет то, что этот token предлагает. Низкая — sat всё равно.
 
-These scores are divided by the square root of 64 which is 8. This keeps
-the numbers from getting too large. Then softmax converts them to
-percentages.
+Посмотрим вычисленные оценки sat против каждого токена. До
+softmax (софтмакс — перевод оценок в доли, которые в сумме дают 1)
+это сырые числа. Больше — лучше.
 
 ```
-After softmax:
-sat attending to "The": 0.18  (18 percent attention)
-sat attending to "cat": 0.35  (35 percent)
-sat attending to "sat": 0.10  (10 percent)
-sat attending to "on":  0.13  (13 percent)
-sat attending to "the": 0.11  (11 percent)
-sat attending to "mat": 0.12  (12 percent)
-sat attending to ".":   0.01  (1 percent)
-Total: 1.00 (100 percent)
+sat смотрит на "The" (поз. 0): score = 0.42  (подлежащее предложения)
+sat смотрит на "cat" (поз. 1): score = 0.78  (кто сидит)
+sat смотрит на "sat" (поз. 2): score = 0.15  (само на себя, self-attention всегда чуть есть)
+sat смотрит на "on"  (поз. 3): score = 0.31  (где происходит сидение)
+sat смотрит на "the" (поз. 4): score = 0.22
+sat смотрит на "mat" (поз. 5): score = 0.28  (предмет под котом)
+sat смотрит на "."   (поз. 6): score = 0.05  (пунктуация, наименее важно)
 ```
 
-Now the model mixes the Value vectors using these percentages. The new
-representation of *sat* is a weighted blend of all the Values.
+Слово *cat* получает высшую оценку. Это логично. Глаголу *sat* нужно
+знать, кто сидит. *cat* — подлежащее. *on* и *mat* тоже к делу, но
+менее критичны. Точка для понимания действия бесполезна.
+
+Эти оценки делят на квадратный корень из 64, то есть на 8. Так числа
+не раздуваются. Потом softmax переводит их в проценты.
+
+```
+После softmax:
+sat смотрит на "The": 0.18  (18 процентов внимания)
+sat смотрит на "cat": 0.35  (35 процентов)
+sat смотрит на "sat": 0.10  (10 процентов)
+sat смотрит на "on":  0.13  (13 процентов)
+sat смотрит на "the": 0.11  (11 процентов)
+sat смотрит на "mat": 0.12  (12 процентов)
+sat смотрит на ".":   0.01  (1 процент)
+Итого: 1.00 (100 процентов)
+```
+
+Теперь модель смешивает векторы Value этими процентами. Новое
+представление *sat* — взвешенная смесь всех Value.
 
 ```
 New sat = 0.18 × V_The + 0.35 × V_cat + 0.10 × V_sat
@@ -140,162 +137,162 @@ New sat = 0.18 × V_The + 0.35 × V_cat + 0.10 × V_sat
         + 0.01 × V_period
 ```
 
-The new *sat* now contains information about *cat* and *on* and *mat*.
-It knows its subject and its object. It is no longer just the word
-*sat*. It is the word *sat* in the context of this specific sentence.
+Новый *sat* теперь несёт информацию про *cat*, *on* и *mat*. Он знает
+своё подлежащее и своё обстоятельство. Это уже не просто слово *sat*.
+Это слово *sat* в контексте именно этого предложения.
 
-The same process happens for every token. *mat* looks back and sees
-*on* and *the* and realizes it is part of a prepositional phrase. *The*
-looks at *cat* and realizes it is modifying a noun. Every token gains
-context from every other token.
+То же самое происходит с каждым токеном. *mat* смотрит назад, видит
+*on* и *the* и понимает, что он часть предложного оборота. *The*
+смотрит на *cat* и понимает, что определяет существительное. Каждый
+token набирает контекст от каждого другого.
 
-### Step 3b: The feed forward network
+### Шаг 3b: Сеть feed-forward
 
-After attention every token has mixed information from all other tokens.
-Now each token needs to think independently about what it just learned.
-The feed forward network processes every token alone with the same
-weights.
+После attention у каждого токена перемешана информация со всех остальных.
+Теперь каждый token должен сам обдумать, что только что узнал.
+Сеть feed-forward обрабатывает каждый token в одиночку, одними и теми
+же весами.
 
-The feed forward network expands from 768 dimensions to 3072 dimensions
-and back to 768. In the middle it applies the SwiGLU activation. The
-gate decides what information to keep and what to throw away.
-
-```
-For token "sat":
-Input:  [0.45, -0.23, 0.67, ..., -0.11]  (768 numbers, context aware from attention)
-Expand: multiply by W1 (768 → 3072)
-Gate:   multiply by W2 (768 → 3072) then apply gate
-Combine: SiLU(expand) × gate  (element wise multiply)
-Project: multiply by W3 (3072 → 768)
-Output: [0.41, -0.28, 0.71, ..., -0.09]  (768 numbers, further processed)
-```
-
-Before the FFN output is committed the residual connection adds back the
-original input. This is the gradient highway. If the FFN produced
-garbage the original signal still passes through.
+Сеть feed-forward раздувает 768 измерений до 3072 и сжимает обратно
+в 768. Посередине стоит активация SwiGLU (gated-активация: один путь
+считает значения, другой — вентиль, что пропустить). Вентиль решает,
+какую информацию оставить, какую выбросить.
 
 ```
-Final output for this block = input + FFN_output
+Для токена "sat":
+Input:  [0.45, -0.23, 0.67, ..., -0.11]  (768 чисел, уже с контекстом от attention)
+Expand: умножить на W1 (768 → 3072)
+Gate:   умножить на W2 (768 → 3072), затем вентиль
+Combine: SiLU(expand) × gate  (поэлементное умножение)
+Project: умножить на W3 (3072 → 768)
+Output: [0.41, -0.28, 0.71, ..., -0.09]  (768 чисел, ещё раз обработаны)
+```
+
+Прежде чем выход FFN зафиксируют, residual (остаточная связь) прибавляет
+обратно исходный вход. Это шоссе для градиента. Если FFN выдал мусор,
+исходный сигнал всё равно проходит насквозь.
+
+```
+Финальный выход этого блока = input + FFN_output
                              = [0.45, -0.23, ..., -0.11] + [0.41, -0.28, ..., -0.09]
                              = [0.86, -0.51, ..., -0.20]
 ```
 
-The token has been updated. It carries more information than before. The
-original meaning is still there but it has been refined.
+Token обновлён. Он несёт больше информации, чем раньше. Исходный смысл
+ещё здесь, но его уточнили.
 
-## Step 4: Through the remaining blocks
+## Шаг 4: Через остальные блоки
 
-The same process repeats eleven more times. Each block the tokens get
-slightly better at understanding each other. The attention patterns
-become more sophisticated. The feed forward networks add more nuance.
+Тот же процесс повторяется ещё одиннадцать раз. С каждым блоком токены
+чуть лучше понимают друг друга. Паттерны attention становятся тоньше.
+Сети feed-forward добавляют нюансы.
 
-By block twelve the representation of *sat* no longer looks anything
-like the original embedding. It has been shaped by attention to its
-subject *cat*. It has been shaped by attention to its object *mat*. It
-has been processed through twelve feed forward networks. The original
-768 numbers have been transformed into 768 numbers that encode
-everything the model knows about this specific occurrence of the verb
-*sat*.
+К двенадцатому блоку представление *sat* уже ничем не похоже на исходный
+embedding. Его выточило внимание к подлежащему *cat*. Его выточило
+внимание к обстоятельству *mat*. Его прогнали через двенадцать сетей
+feed-forward. Исходные 768 чисел превратились в 768 чисел, в которых
+закодировано всё, что модель знает про это конкретное вхождение
+глагола *sat*.
 
-## Step 5: Predicting the next word
+## Шаг 5: Предсказание следующего слова
 
-After the final transformer block the model applies one last RMSNorm
-to clean up the representations. Then it projects the vector for the
-last token back to vocabulary space.
-
-```
-Vector for "." (position 6, the last token):
-[0.12, -0.34, 0.56, ..., -0.78]  (768 numbers)
-
-Project to vocabulary:
-Multiply by the LM head weight matrix (768 × 50257)
-Result: 50257 numbers. One score for every possible next token.
-```
-
-These 50257 numbers are called logits. The highest logit is the model's
-best guess for the next word. Let us look at the top five predictions.
+После последнего блока transformer модель применяет финальный RMSNorm
+(нормализация по среднеквадратичному — держит числа в узде) и чистит
+представления. Потом проецирует вектор последнего токена обратно
+в пространство словаря.
 
 ```
-Token 13  ("."):    logit = -0.23  (the model could predict another period)
-Token 290 (" and"): logit = 2.34   (and then what happened next)
-Token 3797 ("cat"): logit = -1.45  (unlikely to repeat cat here)
-Token 198 ("\n"):   logit = 3.12   (start a new paragraph)
-Token 50256 ("<|endoftext|>"): logit = 4.56  (end the document)
+Вектор для "." (позиция 6, последний token):
+[0.12, -0.34, 0.56, ..., -0.78]  (768 чисел)
+
+Проекция в словарь:
+Умножить на матрицу весов LM head (768 × 50257)
+Результат: 50257 чисел. Одна оценка на каждый возможный следующий token.
 ```
 
-The highest score is 4.56 for the end of text token. The model thinks
-the sentence is complete. The second highest is 3.12 for a newline. The
-third is 2.34 for the word *and*.
+Эти 50257 чисел называют logits (логиты) — сырые оценки до вероятностей.
+Самый высокий logit — лучшая догадка модели про следующее слово.
+Посмотрим топ-пять предсказаний.
 
-If we use greedy sampling we pick the highest. The model outputs the end
-of text token. The generation stops. The sentence is done.
+```
+Token 13  ("."):    logit = -0.23  (модель могла бы предсказать ещё одну точку)
+Token 290 (" and"): logit = 2.34   (и что случилось дальше)
+Token 3797 ("cat"): logit = -1.45  (повторять cat здесь маловероятно)
+Token 198 ("\n"):   logit = 3.12   (начать новый абзац)
+Token 50256 ("<|endoftext|>"): logit = 4.56  (закончить документ)
+```
 
-If we use temperature 0.8 the probabilities spread out more. The model
-might pick *and* instead. The story continues.
+Высшая оценка — 4.56 на токене конца текста. Модель считает, что
+предложение закончено. Вторая — 3.12 на перевод строки. Третья —
+2.34 на слово *and*.
+
+Если взять greedy sampling, берём высшую. Модель выдаёт токен конца
+текста. Генерация останавливается. Предложение готово.
+
+Если взять temperature 0.8, вероятности растекаются шире. Модель
+может выбрать *and*. История продолжается.
 
 ```
 "The cat sat on the mat. And then it stretched and yawned..."
 ```
 
-If we use temperature 1.5 with top-k 50 the model gets creative.
+Если взять temperature 1.5 с top-k 50, модель начинает выдумывать.
 
 ```
 "The cat sat on the mat. Quietly watching the birds through the window..."
 ```
 
-The choice of next word depends on the sampling parameters. But the
-model's raw prediction the logits is always the same. The model always
-thinks the most likely continuation is to end the sentence. The sampling
-knobs decide whether to follow that advice or explore alternatives.
+Какое слово будет следующим, зависит от параметров sampling. Но сырое
+предсказание модели — logits — всегда одно и то же. Модель всегда
+считает, что самое вероятное продолжение — закончить предложение.
+Ручки sampling решают: слушаться этого совета или искать варианты.
 
-## What just happened
+## Что только что произошло
 
-One sentence. Seven tokens. Through tokenization. Through embedding.
-Through twelve transformer blocks each containing attention and feed
-forward layers. Through final normalization. Through the output
-projection. The model read the sentence understood it and predicted what
-comes next.
+Одно предложение. Семь токенов. Через tokenization. Через embedding.
+Через двенадцать блоков transformer, в каждом — attention и слои
+feed-forward. Через финальную нормализацию. Через выходную проекцию.
+Модель прочитала предложение, поняла его и предсказала, что дальше.
 
-The prediction was made possible by attention. The verb *sat* understood
-its subject *cat* and its object *mat* because attention let it look at
-every word that came before. The feed forward networks refined that
-understanding. The residual connections kept the gradient flowing.
+Предсказание стало возможным благодаря attention. Глагол *sat* понял
+своё подлежащее *cat* и своё обстоятельство *mat*, потому что внимание
+позволило ему смотреть на каждое слово, которое было раньше. Сети
+feed-forward уточнили это понимание. Residual-связи держали градиент
+в потоке.
 
-Every step we traced is the same whether the model has twelve layers or
-ninety six. Whether the embedding dimension is 768 or 12288. The math
-does not change. The numbers just get bigger. This sentence. These seven
-tokens. This is what every modern language model does billions of times
-every day.
+Каждый шаг, который мы проследили, один и тот же — хоть в модели
+двенадцать слоёв, хоть девяносто шесть. Хоть размер embedding 768,
+хоть 12288. Математика не меняется. Числа просто становятся больше.
+Это предложение. Эти семь токенов. Вот что делает каждая современная
+языковая модель миллиарды раз каждый день.
 
-## What the model learned
+## Чему модель научилась
 
-After training on billions of sentences the model's embeddings are no
-longer random. The vector for *cat* has moved close to *dog* and *pet*
-and *feline*. The vector for *sat* has moved close to *rested* and
-*perched* and *settled*. The embedding space has organized itself into
-neighborhoods of meaning.
+После обучения на миллиардах предложений embedding модели уже не
+случайные. Вектор *cat* пододвинулся к *dog*, *pet* и *feline*. Вектор
+*sat* пододвинулся к *rested*, *perched* и *settled*. Пространство
+эмбеддингов само сложилось в кварталы смысла.
 
-The attention patterns have specialized. Some heads always look backward
-to find the subject of a verb. Other heads track which nouns have been
-mentioned recently. Other heads focus on punctuation to understand
-sentence boundaries. These patterns emerge from the training data. No
-one programmed them. The model discovered them because they help predict
-the next word.
+Паттерны attention специализировались. Одни головы всегда смотрят
+назад, чтобы найти подлежащее глагола. Другие следят, какие существительные
+недавно упоминались. Третьи смотрят на пунктуацию, чтобы понять границы
+предложения. Эти паттерны вырастают из данных обучения. Их никто не
+программировал. Модель их нашла, потому что они помогают предсказать
+следующее слово.
 
-The feed forward networks have become knowledge stores. One part of the
-network might recognize that *cat* and *mat* often appear together.
-Another part might know that sentences about cats often involve sitting
-or sleeping or hunting. These associations are baked into the weights
-during training.
+Сети feed-forward стали складами знаний. Одна часть сети может узнать,
+что *cat* и *mat* часто стоят рядом. Другая может знать, что в предложениях
+про кошек часто сидят, спят или охотятся. Эти связи запекаются в веса
+во время обучения.
 
-## The takeaway
+## Главное
 
-A language model is a prediction machine. Give it tokens and it guesses
-the next one. Everything else follows from that. The architecture is
-designed to make those predictions as accurate as possible. The training
-is designed to extract patterns from billions of sentences. The
-inference tricks are designed to make generation fast and controllable.
+Языковая модель — машина предсказания. Дай ей токены, она угадает
+следующий. Всё остальное из этого следует. Архитектура заточена под то,
+чтобы эти догадки были как можно точнее. Обучение заточено под то,
+чтобы вытащить закономерности из миллиардов предложений. Трюки inference
+заточены под то, чтобы генерация была быстрой и управляемой.
 
-But at its core it is always the same story. Tokens in. Attention across.
-Feed forward through. Logits out. Pick one. Repeat. That is the entire
-secret of modern AI.
+Но в ядре всегда одна и та же история. Tokens in. Attention across.
+Feed forward through. Logits out. Выбрать один. Повторить. В этом весь
+секрет современного ИИ.

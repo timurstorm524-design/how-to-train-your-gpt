@@ -1,146 +1,132 @@
-# Pre-Norm vs Post-Norm: Where to Normalize
+# Pre-norm против post-norm: куда ставить нормализацию
 
-## What is it
+## Коротко
 
-Pre-norm and post-norm are two ways to place normalization inside
-a transformer block. Pre-norm normalizes before each sublayer.
-Post-norm normalizes after each sublayer. The difference is one
-line of code but the impact on training is enormous.
+`pre-norm` — нормализация до подслоя. `post-norm` — нормализация после
+подслоя. Это два способа поставить нормализацию внутри блока
+Transformer. Разница в одной строке кода, а на обучение влияет очень
+сильно.
 
-Pre-norm (modern):
+Pre-norm (современный вариант):
 ```
 x = x + Attention(Norm(x))
 x = x + FFN(Norm(x))
 ```
 
-Post-norm (original):
+Post-norm (исходный вариант):
 ```
 x = Norm(x + Attention(x))
 x = Norm(x + FFN(x))
 ```
 
-Think of it like editing a document. Pre-norm cleans the messy
-draft before you make changes. You start with a clear base. Post-
-norm makes changes to a messy draft and then cleans the result.
-The edits might be based on noise.
+Как править текст. Pre-norm сначала приводит в порядок черновик, потом
+правит. База чистая. Post-norm правит грязный черновик и только потом
+чистит результат. Правки могут опираться на шум.
 
-## Where is it used
+## Где это используется
 
-The choice between pre-norm and post-norm affects every
-transformer block in the model. For a twelve block model the
-choice is made twenty four times per forward pass.
+Выбор между pre-norm и post-norm касается каждого блока Transformer в
+модели. В модели на двенадцать блоков этот выбор срабатывает
+двадцать четыре раза за прямой проход.
 
-## Why pre-norm won
+## Почему победил pre-norm
 
-The original transformer paper used post-normalization. The
-authors normalized the output of each sublayer. This worked for
-models with six layers. When researchers tried to scale to more
-layers training became unstable. The model would not converge
-past about twelve layers.
+Исходная статья про Transformer ставила post-norm. Авторы нормализовали
+выход каждого подслоя. На шести слоях это работало. Когда полезли
+глубже, обучение разъехалось. Дальше примерно двенадцати слоёв модель
+не сходилась.
 
-The problem was the residual connection. In post-norm the
-residual path goes through normalization. This means the gradient
-flowing back through the residual connection is also normalized.
-Normalization squashes the gradient magnitude. After many layers
-the gradient becomes too small to train the early layers.
+Виновата residual-связь. В post-norm residual-путь идёт через
+нормализацию. Значит градиент, который течёт назад по residual, тоже
+нормализуют. Нормализация сжимает величину градиента. После многих
+слоёв градиент становится слишком маленьким, чтобы учить ранние слои.
 
-In pre-norm the residual path skips the normalization entirely.
-The gradient flowing back through the residual connection is
-never normalized. It arrives at the early layers with full
-strength. This is why pre-norm enables training models with
-ninety six layers or more.
+В pre-norm residual-путь нормализацию обходит целиком. Градиент по
+residual никогда не нормализуют. До ранних слоёв он доходит в полную
+силу. Поэтому pre-norm даёт учить модели на девяносто шесть слоёв и
+больше.
 
 ```
-Post-norm gradient path:
-  loss → Norm → Sublayer → Norm → Sublayer → ... → input
-  Each Norm compresses the gradient.
-  After N layers the gradient is 0.5^N smaller.
+Путь градиента в post-norm:
+  loss → Norm → подслой → Norm → подслой → ... → вход
+  Каждый Norm сжимает градиент.
+  После N слоёв градиент меньше в 0.5^N раз.
 
-Pre-norm gradient path:
-  loss → + → ... → + → input (through residual connections)
-  No normalization on the residual path.
-  Gradient arrives at full strength regardless of depth.
+Путь градиента в pre-norm:
+  loss → + → ... → + → вход (по residual-связям)
+  На residual-пути нормализации нет.
+  Градиент приходит в полную силу при любой глубине.
 ```
 
-## When was it discovered
+## Когда нашли
 
-Pre-norm was proposed in 2019 by researchers at Google studying
-why deep transformers were hard to train. They found that
-swapping the normalization position made training stable at any
-depth. GPT-3 adopted pre-norm in 2020. Every model since has
-used pre-norm. Post-norm is now only found in legacy code and
-historical comparisons.
+Pre-norm предложили в 2019 исследователи Google: они разбирались,
+почему глубокие Transformer плохо учатся. Переставили нормализацию —
+обучение стало устойчивым на любой глубине. GPT-3 взял pre-norm в 2020.
+С тех пор так делают все. Post-norm остался в старом коде и в
+исторических сравнениях.
 
-## How they differ step by step
+## Как они отличаются шаг за шагом
 
-Let us trace a single token through one block with both
-approaches.
+Проследим один токен через один блок в обеих схемах.
 
-### Pre-norm (what we use)
+### Pre-norm (то, чем пользуемся)
 
 ```
-x = some vector [0.5, -0.3, 0.8, -0.1]
+x = какой-то вектор [0.5, -0.3, 0.8, -0.1]
 
-Step 1: norm(x) = [0.6, -0.4, 1.0, -0.1]  (rescaled to be cleaner)
-Step 2: attention(norm(x)) = [0.1, 0.0, -0.2, 0.3]
-Step 3: x + attention = [0.6, -0.3, 0.6, 0.2]
-Step 4: norm(step3_result) = [0.8, -0.4, 0.8, 0.3]
-Step 5: ffn(norm(step4_result)) = [-0.1, 0.2, 0.0, 0.1]
-Step 6: step3_result + ffn = [0.5, -0.1, 0.6, 0.3]
+Шаг 1: norm(x) = [0.6, -0.4, 1.0, -0.1]  (перемасштабировали, стало чище)
+Шаг 2: attention(norm(x)) = [0.1, 0.0, -0.2, 0.3]
+Шаг 3: x + attention = [0.6, -0.3, 0.6, 0.2]
+Шаг 4: norm(результат_шага_3) = [0.8, -0.4, 0.8, 0.3]
+Шаг 5: ffn(norm(результат_шага_4)) = [-0.1, 0.2, 0.0, 0.1]
+Шаг 6: результат_шага_3 + ffn = [0.5, -0.1, 0.6, 0.3]
 ```
 
-The output [0.5, -0.1, 0.6, 0.3] is similar to the input [0.5,
--0.3, 0.8, -0.1]. The model made small adjustments to a clean
-base.
+Выход [0.5, -0.1, 0.6, 0.3] похож на вход [0.5, -0.3, 0.8, -0.1].
+Модель чуть подкрутила чистую базу.
 
-### Post-norm (original paper)
+### Post-norm (исходная статья)
 
 ```
-x = some vector [0.5, -0.3, 0.8, -0.1]
+x = какой-то вектор [0.5, -0.3, 0.8, -0.1]
 
-Step 1: attention(x) = [2.5, -0.1, -1.8, 0.9]  (big outputs)
-Step 2: x + attention = [3.0, -0.4, -1.0, 0.8]
-Step 3: norm(step2_result) = [1.5, -0.2, -0.5, 0.4]  (squashed)
-Step 4: ffn(step3_result) = [-0.8, 1.2, -0.3, 0.7]
-Step 5: step3_result + ffn = [0.7, 1.0, -0.8, 1.1]
-Step 6: norm(step5_result) = [0.4, 0.6, -0.5, 0.7]
+Шаг 1: attention(x) = [2.5, -0.1, -1.8, 0.9]  (большие выходы)
+Шаг 2: x + attention = [3.0, -0.4, -1.0, 0.8]
+Шаг 3: norm(результат_шага_2) = [1.5, -0.2, -0.5, 0.4]  (сжали)
+Шаг 4: ffn(результат_шага_3) = [-0.8, 1.2, -0.3, 0.7]
+Шаг 5: результат_шага_3 + ffn = [0.7, 1.0, -0.8, 1.1]
+Шаг 6: norm(результат_шага_5) = [0.4, 0.6, -0.5, 0.7]
 ```
 
-The output is more different from the input because the
-normalization at each step changes everything. This sounds good
-in theory. More transformation. But in practice the constant
-normalization interferes with gradient flow and makes deep
-networks untrainable.
+Выход сильнее отличается от входа: нормализация на каждом шаге всё
+перекраивает. На бумаге звучит хорошо. Больше преобразования. На
+практике постоянная нормализация мешает течь градиенту и делает
+глубокие сети необучаемыми.
 
-## The gradient argument
+## Аргумент про градиент
 
-Imagine a network with ninety six layers. Each layer has two
-normalization operations. In post-norm the gradient flows through
-one hundred and ninety two normalization operations on its way
-back to the first layer. Each normalization compresses the
-gradient slightly. After one hundred and ninety two compressions
-the gradient at layer one is effectively zero.
+Представь сеть на девяносто шесть слоёв. В каждом слое две нормализации.
+В post-norm градиент на пути к первому слою проходит через сто
+девяносто две нормализации. Каждая чуть сжимает градиент. После ста
+девяноста двух сжатий градиент на слое один по сути ноль.
 
-In pre-norm the residual connections bypass the normalization.
-The gradient flows straight down the residual highway. It never
-passes through normalization on the shortcut path. Only the
-path through the sublayers goes through normalization. The
-shortcut path provides a strong gradient signal to every layer.
+В pre-norm residual-связи обходят нормализацию. Градиент едет прямо
+по residual-шоссе. На коротком пути через нормализацию он не проходит.
+Нормализацию видит только путь через подслои. Короткий путь даёт
+сильный сигнал градиента каждому слою.
 
-This is why pre-norm is a hard requirement for deep transformers.
-It is not a preference. It is a necessary condition for training
-to work at all beyond a certain depth.
+Поэтому для глубоких Transformer pre-norm — жёсткое требование. Это не
+вкус. Без него глубже определённой точки обучение просто не работает.
 
-## What you need to remember
+## Что запомнить
 
-Pre-norm normalizes the input before each sublayer. Post-norm
-normalizes the output after each sublayer. Pre-norm enables
-training deep networks because the residual connections bypass
-normalization and preserve the gradient signal. Post-norm
-restricts training to shallow networks because the normalization
-squashes the gradients.
+Pre-norm нормализует вход до каждого подслоя. Post-norm нормализует
+выход после каждого подслоя. Pre-norm даёт учить глубокие сети: residual
+обходит нормализацию и сохраняет сигнал градиента. Post-norm оставляет
+только мелкие сети: нормализация сжимает градиенты.
 
-Every modern language model uses pre-norm. If you see post-norm
-in a codebase it is either a bug or a historical artifact. The
-original transformer paper was wrong about this one detail. The
-fix was discovered a year later and has been standard ever since.
+Каждая современная языковая модель стоит на pre-norm. Увидел post-norm
+в коде — это баг или исторический артефакт. В исходной статье про
+Transformer эта деталь была ошибочной. Поправку нашли через год, и с тех
+пор так и делают.

@@ -1,79 +1,74 @@
-# Perplexity: The One Number That Measures Your Model
+# Perplexity: одно число, которое меряет модель
 
-## The short answer
+## Коротко
 
-Perplexity is a single number that tells you how good a language model
-is. Lower is better. A perplexity of 10 means the model is as confused
-as if it had to choose between 10 equally likely words at every step.
-A perplexity of 1 means the model knows exactly what word comes next
-every time. Real language models on real text usually have perplexity
-between 10 and 100.
+`perplexity` — одно число, насколько языковая модель хороша. Чем ниже,
+тем лучше. Perplexity 10 значит: модель растеряна так, будто на каждом
+шаге выбирает из 10 равновероятных слов. Perplexity 1 значит: модель
+каждый раз точно знает следующее слово. Живые языковые модели на живом
+тексте обычно живут между 10 и 100.
 
-Perplexity is not abstract. It is the exponentiated cross entropy loss.
-If your training loss is 3.0 your perplexity is e to the power of 3
-which is about 20. The model is as confused as if picking randomly
-among 20 options.
+Perplexity не абстракция. Это экспонента от cross-entropy loss. Loss
+обучения 3.0 — perplexity равна e в степени 3, примерно 20. Модель
+растеряна так, будто выбирает случайно из 20 вариантов.
 
-## Where the number comes from
+## Откуда берётся число
 
-Every time the model predicts the next word it assigns a probability to
-every token in the vocabulary. The correct token gets some probability
-P. The model is uncertain about that prediction. Cross entropy loss
-measures that uncertainty as negative log of P. Perplexity is e to the
-power of that loss.
+Каждый раз, когда модель угадывает следующее слово, она ставит
+вероятность каждому токену словаря. Правильный токен получает какую-то
+вероятность P. Модель в этом предсказании неуверена. Cross-entropy loss
+меряет эту неуверенность как минус логарифм P. Perplexity — e в степени
+этого loss.
 
 ```
-For a single prediction:
-  Model says P("mat") = 0.25
+Одно предсказание:
+  Модель говорит P("mat") = 0.25
   Loss = -ln(0.25) = 1.386
   Perplexity = e^1.386 = 4.0
 
-Interpretation: The model was as uncertain as if it had to pick
-randomly among 4 equally likely options.
+Читать так: модель была так же неуверена, как если бы выбирала
+случайно из 4 равновероятных вариантов.
 ```
 
-The magic of perplexity is that it translates an abstract loss number
-into something you can visualize. A loss of 1.386 means nothing to most
-people. A perplexity of 4 means the model is choosing among 4 options.
-That is tangible. You can imagine picking randomly from 4 words.
+Сила perplexity в том, что абстрактный loss становится картинкой. Loss
+1.386 большинству ни о чём. Perplexity 4 — модель выбирает из 4
+вариантов. Это ощутимо. Можно представить случайный выбор из 4 слов.
 
-## Perplexity versus loss
+## Perplexity и loss
 
-During training you watch the loss go down. The loss starts around 10.8
-for a model with 50257 vocabulary tokens. That is uninterpretable. But
-you can convert it.
+На обучении смотришь, как падает loss. Старт около 10.8 у модели со
+словарём 50257 токенов. Это нечитаемо. Но можно пересчитать.
 
 ```
-loss = 10.82:  perplexity = e^10.82 ≈ 50,000  (random. Model knows nothing)
-loss = 7.0:    perplexity = e^7.0  ≈ 1,100    (learning word frequencies)
-loss = 5.0:    perplexity = e^5.0  ≈ 150      (learning basic grammar)
-loss = 3.0:    perplexity = e^3.0  ≈ 20       (decent language model)
-loss = 2.0:    perplexity = e^2.0  ≈ 7.4      (good language model)
-loss = 1.5:    perplexity = e^1.5  ≈ 4.5      (very good)
-loss = 1.0:    perplexity = e^1.0  ≈ 2.7      (excellent)
+loss = 10.82:  perplexity = e^10.82 ≈ 50 000  (случайно. Модель ничего не знает)
+loss = 7.0:    perplexity = e^7.0  ≈ 1 100    (учит частоты слов)
+loss = 5.0:    perplexity = e^5.0  ≈ 150      (учит базовую грамматику)
+loss = 3.0:    perplexity = e^3.0  ≈ 20       (вменяемая языковая модель)
+loss = 2.0:    perplexity = e^2.0  ≈ 7.4      (хорошая языковая модель)
+loss = 1.5:    perplexity = e^1.5  ≈ 4.5      (очень хорошая)
+loss = 1.0:    perplexity = e^1.0  ≈ 2.7      (отличная)
 ```
 
-Perplexity gives you a mental model for what the loss actually means.
-When your loss goes from 10.8 to 7.0 you have not just improved by
-3.8 units. You have gone from being as confused as 50000 options to
-being as confused as 1100 options. That is dramatic improvement.
+Perplexity даёт картинку того, что loss вообще значит. Loss с 10.8 до
+7.0 — это не просто минус 3.8 единицы. Ты ушёл от растерянности как у
+50000 вариантов к растерянности как у 1100. Это огромный скачок.
 
-## How to compute it
+## Как посчитать
 
-In code perplexity is one line.
+В коде perplexity — одна строка.
 
 ```python
 import math
 
-loss = 3.0  # Your model's cross entropy loss
+loss = 3.0  # Cross-entropy loss твоей модели
 perplexity = math.exp(loss)
 
 print(f"Loss: {loss:.4f}")
 print(f"Perplexity: {perplexity:.2f}")
-print(f"The model is as uncertain as picking among {perplexity:.0f} options.")
+print(f"Модель неуверена так, будто выбирает из {perplexity:.0f} вариантов.")
 ```
 
-For a batch of predictions compute the average loss first then exponentiate.
+Для пачки предсказаний сначала средний loss, потом экспонента.
 
 ```python
 total_loss = 0
@@ -94,149 +89,140 @@ perplexity = math.exp(average_loss)
 print(f"Validation perplexity: {perplexity:.2f}")
 ```
 
-Always compute perplexity on data the model has not seen during
-training. Training perplexity can be misleadingly low because the model
-has memorized parts of the training data. Validation perplexity
-measures how well the model generalizes.
+Считай perplexity на данных, которых модель на обучении не видела.
+Training perplexity может быть обманчиво низкой: модель зазубрила куски
+обучающих данных. Validation perplexity меряет, насколько модель
+обобщает.
 
-## What different perplexity values mean
+## Что значат разные значения
 
-### Perplexity around 50000
+### Perplexity около 50000
 
-Your model is random. It assigns equal probability to every token in
-the vocabulary. It has learned nothing. This is normal at step zero
-of training. If it stays here after thousands of steps something is
-broken. Check your loss function and optimizer.
+Модель случайная. Ставит равную вероятность каждому токену словаря.
+Ничего не выучила. На нулевом шаге обучения это нормально. Если так и
+осталось после тысяч шагов — что-то сломано. Смотри функцию loss и
+оптимизатор.
 
-### Perplexity around 1000
+### Perplexity около 1000
 
-The model has learned that some words are more common than others.
-It knows that *the* appears often and *xylophone* appears rarely. It
-uses these frequencies in its predictions. But it does not yet
-understand word order or grammar or meaning. The output is gibberish
-but the gibberish contains common words in roughly the right
-proportions.
+Модель выучила, что одни слова встречаются чаще других. Знает, что
+*the* частое, а *xylophone* редкое. Эти частоты уже в предсказаниях. Но
+порядка слов, грамматики и смысла ещё нет. На выходе каша, только в
+каше уже частые слова в примерно верных долях.
 
-### Perplexity around 100
+### Perplexity около 100
 
-The model has learned basic grammar. It knows that articles precede
-nouns. It knows that verbs agree with subjects in number. It knows
-that periods end sentences. The output has recognizable sentence
-structure even if the content is nonsensical. This is where most small
-models plateau after limited training.
+Модель выучила базовую грамматику. Артикли стоят перед существительными.
+Глаголы согласуются с подлежащим по числу. Точка заканчивает предложение.
+В выходе узнаваемая структура предложения, даже если смысл ерунда. Здесь
+обычно останавливаются мелкие модели после короткого обучения.
 
-### Perplexity around 20
+### Perplexity около 20
 
-The model writes coherent text. Sentences have subjects and verbs and
-objects in the right order. The content is sometimes factual and
-sometimes invented. This is the level of GPT-1 from 2018. A model
-with 17 million parameters trained on 100 million tokens might reach
-this level.
+Модель пишет связный текст. В предложениях подлежащее, сказуемое и
+дополнение в верном порядке. Содержание то фактическое, то выдуманное.
+Это уровень GPT-1 2018 года. Модель на 17 миллионов параметров,
+выученная на 100 миллионах токенов, может сюда дойти.
 
-### Perplexity around 10
+### Perplexity около 10
 
-The model writes good text. The content is mostly factual. Few obvious
-errors. This is the level of GPT-2 from 2019. A model with 150 million
-parameters trained on billions of tokens can reach this.
+Модель пишет хороший текст. Содержание в основном фактическое. Явных
+ошибок мало. Это уровень GPT-2 2019 года. Модель на 150 миллионов
+параметров, выученная на миллиардах токенов, сюда доходит.
 
-### Perplexity around 5
+### Perplexity около 5
 
-The model writes excellent text. Rarely makes factual errors. Handles
-complex reasoning. This is the level of GPT-3 from 2020 and modern
-small models like LLaMA 7B. Training these models costs millions of
-dollars.
+Модель пишет отличный текст. Фактических ошибок почти нет. Тянет сложное
+рассуждение. Это уровень GPT-3 2020 года и современных мелких моделей
+вроде LLaMA 7B. Учить такие модели стоит миллионы долларов.
 
-### Perplexity below 3
+### Perplexity ниже 3
 
-The model approaches human performance on language modeling. It
-predicts what a human would write with high accuracy. Models at this
-level are measured on harder tasks like question answering and code
-generation because perplexity stops being a useful metric. The
-difference between perplexity 2.5 and 2.3 is hard to feel but
-expensive to achieve.
+Модель подходит к человеческому уровню language modeling. С высокой
+точностью угадывает, что написал бы человек. На этом уровне уже меряют
+более трудные задачи вроде ответов на вопросы и генерации кода:
+perplexity перестаёт быть полезной метрикой. Разницу между 2.5 и 2.3
+почти не чувствуешь, а стоит она дорого.
 
-## Why perplexity is not everything
+## Почему perplexity — не всё
 
-Perplexity measures how well the model predicts the next word. It does
-not measure whether the model is helpful or truthful or safe or
-creative. A model can have great perplexity and still generate
-harmful content. It can have great perplexity and still hallucinate
-facts. It can have great perplexity and still be boring.
+Perplexity меряет, насколько хорошо модель угадывает следующее слово.
+Не меряет, полезная ли она, правдивая ли, безопасная ли, творческая ли.
+Модель может иметь отличную perplexity и всё равно писать вредный
+текст. Отличную perplexity и выдумывать факты. Отличную perplexity и
+быть скучной.
 
-Perplexity also depends on the dataset. A model trained on children's
-books will have low perplexity on children's books and high perplexity
-on legal documents. Perplexity is always relative to the test data.
-Comparing perplexity between models is only meaningful when the models
-are evaluated on the same dataset with the same tokenizer.
+Perplexity ещё зависит от датасета. Модель, выученная на детских книгах,
+будет иметь низкую perplexity на детских книгах и высокую на юридических
+документах. Perplexity всегда относительно тестовых данных. Сравнивать
+perplexity между моделями осмысленно только на одном датасете и с одним
+токенизатором.
 
-Different tokenizers produce different perplexity values for the same
-model on the same data. A tokenizer with a larger vocabulary usually
-gives lower perplexity because each token encodes more information and
-there are fewer predictions to make per sentence. This is why you
-cannot compare perplexity between models that use different tokenizers.
+Разные токенизаторы дают разную perplexity одной модели на одних данных.
+Токенизатор с большим словарём обычно даёт более низкую perplexity:
+каждый токен несёт больше информации, предсказаний на предложение меньше.
+Поэтому нельзя сравнивать perplexity моделей с разными токенизаторами.
 
-## The relationship to bits per character
+## Связь с bits per character
 
-Perplexity can be converted to bits per character. Bits per character
-measures how many bits of information the model needs on average to
-encode each character of text. Lower is better. The relationship is:
+Perplexity можно перевести в bits per character — биты на символ.
+Сколько бит информации модели в среднем нужно, чтобы закодировать один
+символ текста. Чем ниже, тем лучше. Связь такая:
 
 ```
 bits_per_character = ln(perplexity) / (ln(2) × characters_per_token)
 ```
 
-For GPT-2 each token covers about 4 characters on average.
+У GPT-2 один токен в среднем закрывает примерно 4 символа.
 
 ```
 perplexity = 20:
-  bits_per_char = ln(20) / (0.693 × 4) ≈ 1.08 bits per character
+  bits_per_char = ln(20) / (0.693 × 4) ≈ 1.08 бит на символ
 
 perplexity = 10:
-  bits_per_char = ln(10) / (0.693 × 4) ≈ 0.83 bits per character
+  bits_per_char = ln(10) / (0.693 × 4) ≈ 0.83 бит на символ
 ```
 
-This tells you that the model needs about one bit of information per
-character to encode English text. The theoretical minimum entropy of
-English is about 0.6 to 1.0 bits per character. Models are approaching
-that limit. Further improvements in perplexity will require better
-understanding of meaning not just better statistics.
+Модели нужно примерно один бит информации на символ, чтобы кодировать
+английский текст. Теоретический минимум энтропии английского — примерно
+0.6–1.0 бит на символ. Модели к этому пределу подходят. Дальнейший
+выигрыш в perplexity потребует лучшего понимания смысла, а не только
+лучшей статистики.
 
-## Perplexity during training
+## Perplexity на обучении
 
-A good training run should show perplexity decreasing smoothly. The
-starting perplexity should be close to the vocabulary size. The final
-perplexity depends on model size and data quality and training
-duration.
-
-```
-Step       Loss    Perplexity
-0        10.82     50,257     Model knows nothing
-100       9.23     10,240     Learning frequencies
-500       7.45      1,720     Learning word patterns
-1,000     6.12        455     Emerging grammar
-5,000     4.23         69     Coherent phrases
-10,000    3.45         31     Decent sentences
-50,000    2.89         18     Good model
-```
-
-If perplexity stops decreasing before step 10000 something is limiting
-the model. The learning rate might be too low. The model capacity
-might be exhausted. The data might not contain enough patterns to learn
-from. Try increasing the learning rate or the model size or the dataset
-size.
-
-If perplexity decreases on training data but increases on validation
-data the model is overfitting. It is memorizing the training set
-instead of learning general patterns. The training and validation
-curves diverge. Add more dropout or weight decay or use early stopping.
-
-## Perplexity of famous models
-
-All numbers are approximate and depend on the evaluation dataset.
+Хороший прогон должен гладко снижать perplexity. Старт — около размера
+словаря. Финал зависит от размера модели, качества данных и длины
+обучения.
 
 ```
-Model                  Params     Perplexity (WikiText-103)
-Random baseline        :          50,257
+Шаг       Loss    Perplexity
+0        10.82     50 257     Модель ничего не знает
+100       9.23     10 240     Учит частоты
+500       7.45      1 720     Учит паттерны слов
+1 000     6.12        455     Проклёвывается грамматика
+5 000     4.23         69     Связные фразы
+10 000    3.45         31     Вменяемые предложения
+50 000    2.89         18     Хорошая модель
+```
+
+Perplexity перестала падать до шага 10000 — что-то ограничивает модель.
+Learning rate слишком низкий. Ёмкость модели кончилась. В данных мало
+закономерностей. Попробуй поднять learning rate, размер модели или
+размер датасета.
+
+Perplexity падает на обучающих данных и растёт на validation —
+overfitting, переобучение. Модель зубри́т обучающую выборку вместо общих
+закономерностей. Кривые обучения и проверки расходятся. Добавь dropout
+или weight decay, или остановись раньше.
+
+## Perplexity известных моделей
+
+Все числа приблизительные и зависят от оценочного датасета.
+
+```
+Модель                 Параметры  Perplexity (WikiText-103)
+Случайный базова       :          50 257
 GPT-1 (2018)           117M       ~35
 GPT-2 Small (2019)     124M       ~19
 GPT-2 Medium            350M       ~15
@@ -250,28 +236,25 @@ LLaMA 13B                        ~6
 LLaMA 70B                        ~4
 ```
 
-Notice something. GPT-2 Small at 124 million parameters achieves
-perplexity 19. GPT-3 at 125 million parameters achieves perplexity
-18. Same architecture. Same size. Different training. GPT-3 was
-trained on more data for longer. The extra compute improved perplexity
-even without increasing model size. This is why data quality and
-training duration matter as much as model architecture.
+Заметь. GPT-2 Small на 124 миллиона параметров даёт perplexity 19.
+GPT-3 на 125 миллионов — perplexity 18. Та же архитектура. Тот же
+размер. Другое обучение. GPT-3 учили на больших данных дольше. Лишний
+счёт улучшил perplexity даже без роста модели. Поэтому качество данных
+и длина обучения значат не меньше архитектуры.
 
-## What you need to remember
+## Что запомнить
 
-Perplexity is the exponentiated cross entropy loss. A perplexity of N
-means the model is as uncertain as if it had to pick randomly among N
-options. Lower is better. Random models start at around the vocabulary
-size. Good models reach single digits.
+Perplexity — экспонента от cross-entropy loss. Perplexity N значит:
+модель неуверена так, будто выбирает случайно из N вариантов. Чем ниже,
+тем лучше. Случайные модели стартуют примерно с размера словаря. Хорошие
+доходят до единиц.
 
-Perplexity translates the abstract loss number into something visual.
-When your loss drops from 10 to 5 your model has gone from being
-confused among 22000 options to being confused among 150 options.
-That is the difference between a model that knows nothing and a model
-that knows something.
+Perplexity переводит абстрактный loss в картинку. Loss с 10 до 5 —
+модель ушла от растерянности среди 22000 вариантов к растерянности среди
+150. Это разница между моделью, которая ничего не знает, и моделью,
+которая уже что-то знает.
 
-Perplexity does not measure helpfulness or truthfulness or safety.
-It only measures how well the model predicts the next word. For
-evaluating whether your model is useful you need other metrics. But
-for tracking whether your model is learning perplexity is the single
-most important number.
+Perplexity не меряет пользу, правдивость и безопасность. Только то,
+насколько хорошо модель угадывает следующее слово. Полезность модели
+смотрят другими метриками. А учится ли модель — perplexity главное
+число.
