@@ -1,45 +1,45 @@
-# 🧠 How to Train Your GPT
+# 🧠 Как обучить своего GPT
 
-> *Гайд: собираем современную языковую модель с нуля. Объясняю как пятилетке. Собираем как инженеры.*
+> *Собираем языковую модель с нуля. Сначала разбираем идею на простом примере, затем пишем код.*
 >
-> *Я делал это, чтобы разобрать то, что сам до конца не понимал. В первую очередь — attention. ИИ я часто использую, чтобы въехать в идеи и потом их проверить.*
+> *Я начал этот проект, чтобы самому разобраться, как работает механизм внимания (attention). ИИ помогал мне разбирать трудные идеи и проверять, правильно ли я их понял.*
 
 <p align="center">
-  <img src="https://img.shields.io/badge/chapters-12-blue" alt="12 глав">
-  <img src="https://img.shields.io/badge/lines-7%2C500%2B-green" alt="7,500+ строк">
-  <img src="https://img.shields.io/badge/topics_explained-28-teal" alt="28 разборов тем">
-  <img src="https://img.shields.io/badge/code%20commented-100%25-brightgreen" alt="весь код с комментариями">
-  <img src="https://img.shields.io/badge/prerequisite-python%20basics-orange" alt="нужен только базовый Python">
-  <img src="https://img.shields.io/badge/architecture-LLaMA%203%20style-purple" alt="архитектура в стиле LLaMA 3">
-  <img src="https://img.shields.io/badge/purpose-learning%20only-lightgrey" alt="только для учёбы">
+  <img src="https://img.shields.io/badge/%D0%B3%D0%BB%D0%B0%D0%B2-12-blue" alt="12 глав">
+  <img src="https://img.shields.io/badge/%D1%81%D1%82%D1%80%D0%BE%D0%BA-7500%2B-green" alt="Более 7500 строк">
+  <img src="https://img.shields.io/badge/%D1%80%D0%B0%D0%B7%D0%B1%D0%BE%D1%80%D0%BE%D0%B2-28-teal" alt="28 разборов тем">
+  <img src="https://img.shields.io/badge/%D0%BA%D0%BE%D0%B4-%D1%81%20%D0%BA%D0%BE%D0%BC%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%D1%80%D0%B8%D1%8F%D0%BC%D0%B8-brightgreen" alt="весь код с комментариями">
+  <img src="https://img.shields.io/badge/%D0%B4%D0%BB%D1%8F%20%D1%81%D1%82%D0%B0%D1%80%D1%82%D0%B0-%D0%BE%D1%81%D0%BD%D0%BE%D0%B2%D1%8B%20Python-orange" alt="нужен только базовый Python">
+  <img src="https://img.shields.io/badge/%D0%B0%D1%80%D1%85%D0%B8%D1%82%D0%B5%D0%BA%D1%82%D1%83%D1%80%D0%B0-%D0%B2%20%D1%81%D1%82%D0%B8%D0%BB%D0%B5%20LLaMA%203-purple" alt="архитектура в стиле LLaMA 3">
+  <img src="https://img.shields.io/badge/%D0%BD%D0%B0%D0%B7%D0%BD%D0%B0%D1%87%D0%B5%D0%BD%D0%B8%D0%B5-%D0%B4%D0%BB%D1%8F%20%D1%83%D1%87%D1%91%D0%B1%D1%8B-lightgrey" alt="только для учёбы">
   <a href="https://colab.research.google.com/github/timurstorm524-design/how-to-train-your-gpt/blob/master/notebooks/colab_train.ipynb">
-    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" height="25">
+    <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Открыть в Colab" height="25">
   </a>
 </p>
 
 ---
 
-## 📖 Что это
+## 📖 О курсе
 
-Это **учебник на 12 глав, больше 7500 строк**: как собрать, обучить и запустить современную языковую модель с абсолютного нуля. То же семейство архитектуры, что стоит за ChatGPT, Claude, LLaMA и Mistral.
+За **12 глав** ты соберёшь, обучишь и запустишь небольшую языковую модель. На её примере разберёшься, из чего состоят большие языковые модели (LLM) и как трансформер предсказывает следующий токен.
 
-Рядом с главами — **28 отдельных разборов**. Каждый приём по полочкам: RoPE, attention, RMSNorm, SwiGLU, KV cache, AdamW, mixed precision и остальное. Плюс два рассказа, где одно предложение проходит через всю модель шаг за шагом. Стиль везде один: простой язык, без воды, и кусок кода, который можно запустить.
+К главам прилагаются **28 разборов**. Одни объясняют отдельные приёмы, например RoPE, RMSNorm и обучение со смешанной точностью (mixed precision). В двух других можно проследить, как одно предложение проходит через всю модель.
 
-Ты не просто читаешь про Transformer. Ты **пишешь каждую строку сам**: tokenizer, embeddings, attention, цикл обучения, генерацию. У каждой строки в комментарии **что она делает** и **зачем она здесь**.
+Ты подключишь готовый словарь BPE через `tiktoken`, напишешь слой эмбеддингов и механизм внимания, а затем соединишь их в модель и реализуешь цикл обучения и генерацию текста. Комментарии объясняют, **что делает код и зачем нужен каждый шаг**. Обозначения можно сверить с [английским оригиналом курса](https://github.com/raiyanyahya/how-to-train-your-gpt).
 
 ---
 
-## 🤔 Зачем это существует
+## 🤔 Зачем этот учебник
 
-Большинство туториалов по ML проваливаются в одну из двух ям:
+В учебниках по машинному обучению (ML) часто встречаются две крайности.
 
-| ❌ Слишком мелко | ❌ Слишком академично | ✅ Этот гайд |
+| ❌ Слишком поверхностно | ❌ Слишком академично | ✅ Этот гайд |
 |---|---|---|
 | `model = GPT().fit(data)` | Статья на 40 страниц, сплошные формулы | Аналогия для пятилетки → рабочий код |
 | Учишься вызывать API | Нужен диплом по ML | Опыта в ML не нужно |
 | Внутри ничего не понятно | Нет примеров на числах | Каждая строка: ЧТО и ЗАЧЕМ |
 
-**Цель:** после курса ты не просто знаешь, что attention «работает». Ты понимаешь, зачем делят на `1/√d_k`. Как RoPE кодирует относительную позицию через поворот. Почему pre-norm лучше post-norm, когда слоёв много. И куда течёт каждый градиент на обратном проходе.
+После курса ты сможешь объяснить, почему в механизме внимания скалярное произведение запроса и ключа **делят на √dₖ**. Разберёшься, как RoPE кодирует расстояние между токенами, зачем в глубоких моделях ставят нормализацию перед подслоем (pre-norm) и как при обратном распространении ошибки градиент доходит до первых слоёв.
 
 ---
 
@@ -48,11 +48,11 @@
 | 🧑‍💻 Ты... | 📚 Тебе нужно... |
 |---|---|
 | Пишешь на Python и хочешь понять, как на самом деле устроен ChatGPT | Базовый Python (функции, классы, списки). ML не обязателен |
-| Студент и хочешь разобрать Transformer до винтиков | Готовность прочитать ~3500 строк кода с комментариями |
-| Инженер и сравниваешь архитектуры LLM | Понять компромиссы: RoPE vs выученные позиции, RMSNorm vs LayerNorm |
+| Студент и хочешь разобраться, как устроен трансформер | Готовность прочитать ~3500 строк кода с комментариями |
+| Инженер и сравниваешь архитектуры LLM | Сравнение RoPE с обучаемыми позиционными эмбеддингами, а RMSNorm — с LayerNorm |
 | Застрял на слове «attention» в других туториалах | Аналогия с вечеринкой + пример на настоящих числах |
 
-**🔧 Что нужно заранее:** базовый Python (переменные, функции, классы, `pip install`). Всё. Ни матана, ни линейной алгебры, ни PyTorch. Это подтянем по ходу.
+**Для начала хватит основ Python**: переменных, функций, классов и умения поставить пакет через `pip`. Нужную математику и основы PyTorch разберём по ходу.
 
 ---
 
@@ -60,18 +60,18 @@
 
 | Глава | О чём |
 |---|---|
-| **[0: Обзор](chapters/00_overview.md)** | Что такое GPT. Картина целиком |
-| **[1: Сетап](chapters/01_setup.md)** | Поставить инструменты, GPU vs CPU, venv, азы PyTorch |
-| **[2: Tokenization](chapters/02_tokenization.md)** | BPE на пальцах: как `unbelievably` режется на токены |
-| **[3: Embeddings](chapters/03_embeddings.md)** | Как числа становятся смыслом. king − man + woman = queen |
-| **[4: Позиции](chapters/04_positional_encoding.md)** | RoPE: почему LLaMA крутит векторы, а не прибавляет числа |
-| **[5: Attention](chapters/05_attention.md)** | ⭐ ЯДРО. Q, K, V, scaling, causal mask, разбор в 8 шагов |
-| **[6: Блок Transformer](chapters/06_transformer_block.md)** | RMSNorm, SwiGLU, residual, pre-norm vs post-norm |
-| **[7: Вся модель GPT](chapters/07_gpt_model.md)** | Модель на 151M параметров (со SwiGLU), weight tying, что такое logits |
-| **[8: Обучение](chapters/08_training.md)** | Cross-entropy, backprop, AdamW, cosine warmup, mixed precision |
-| **[9: Inference](chapters/09_inference.md)** | KV cache, temperature, top-k/p, beam search, штраф за повторы |
-| **[10: Целый скрипт](chapters/10_full_script.md)** | Рабочий `main.py`: всё в одном файле |
-| **[11: Словарь](chapters/11_glossary.md)** | Откуда какая деталь архитектуры, разбор параметров |
+| **[0. Обзор](chapters/00_overview.md)** | Что такое GPT. Картина целиком |
+| **[1. Настройка окружения](chapters/01_setup.md)** | Установка инструментов, выбор между GPU и CPU, venv и основы PyTorch |
+| **[2. Токенизация](chapters/02_tokenization.md)** | BPE на пальцах: как `unbelievably` режется на токены |
+| **[3. Эмбеддинги](chapters/03_embeddings.md)** | Как смысловые связи отражаются в векторах. Аналогия king − man + woman ≈ queen |
+| **[4. Позиционное кодирование](chapters/04_positional_encoding.md)** | RoPE: почему LLaMA крутит векторы, а не прибавляет числа |
+| **[5. Механизм внимания (attention)](chapters/05_attention.md)** | Запросы, ключи и значения (Q, K, V), масштабирование оценок и каузальная маска. Восемь шагов на числах |
+| **[6. Блок трансформера](chapters/06_transformer_block.md)** | RMSNorm, SwiGLU, остаточные связи и выбор места для нормализации |
+| **[7. Вся модель GPT](chapters/07_gpt_model.md)** | Модель со SwiGLU, общая матрица весов и логиты (logits) |
+| **[8. Обучение](chapters/08_training.md)** | Кросс-энтропия, обратное распространение ошибки, AdamW, разогрев и косинусное снижение скорости обучения, смешанная точность |
+| **[9. Инференс (inference)](chapters/09_inference.md)** | KV-кэш, температура, top-k, top-p, лучевой поиск (beam search) и штраф за повторы |
+| **[10. Полный скрипт](chapters/10_full_script.md)** | Рабочий `main.py`: всё в одном файле |
+| **[11. Словарь](chapters/11_glossary.md)** | Откуда какая деталь архитектуры, разбор параметров |
 
 > ⭐ **Начни с [главы 0](chapters/00_overview.md) и иди по порядку.** Каждая опирается на предыдущую.
 
@@ -79,16 +79,16 @@
 
 ## 🏗️ Что ты соберёшь
 
-| 🧩 Кусок | 📝 Строк | 💡 Что станет понятно |
+| 🧩 Компонент | 📝 Строк | 💡 Что станет понятно |
 |---|---|---|
-| **BPE tokenizer** | ~60 | Как GPT-4 режет `unbelievably` → `un` + `believ` + `ably` |
-| **Embeddings** | ~30 | Почему `cat` и `dog` оказываются рядом в пространстве на 768 чисел |
+| **Обёртка над BPE-токенизатором** | ~60 | Как BPE разбивает слово `unbelievably` на токены и почему разбиение зависит от словаря |
+| **Эмбеддинги (embeddings)** | ~30 | Почему `cat` и `dog` оказываются рядом в 768-мерном пространстве |
 | **RoPE** | ~70 | Почему LLaMA крутит векторы, а не прибавляет номер позиции |
-| **Multi-head attention** | ~120 | Ровно 8 шагов счёта, который стоит в каждом современном LLM |
-| **Блок Transformer** | ~50 | Почему residual — это «трасса для градиента» |
-| **Вся модель GPT** | ~200 | 151M параметров, SwiGLU, weight tying, pre-norm |
-| **Цикл обучения** | ~250 | AdamW, cosine warmup, mixed precision, накопление градиента |
-| **Генерация** | ~80 | KV cache, temperature, top-k/p, beam search |
+| **Многоголовое внимание (multi-head attention)** | ~120 | Как каждая голова вычисляет веса внимания и смешивает значения |
+| **Блок трансформера** | ~50 | Как остаточная связь (residual connection) даёт градиенту прямой путь через блок |
+| **Вся модель GPT** | ~200 | Около 152 млн параметров, SwiGLU, связывание весов и pre-norm |
+| **Цикл обучения** | ~250 | AdamW, разогрев и косинусное расписание, смешанная точность, накопление градиентов |
+| **Генерация** | ~80 | Выбор следующего токена с температурой, top-k и top-p. Лучевой поиск и KV-кэш разобраны отдельно |
 
 > 💎 **~860 строк ядра модели, ~2600 строк объяснений и схем**
 
@@ -96,20 +96,20 @@
 
 ## 🏛️ Архитектура
 
-Здесь собрана **самая свежая публично описанная** decoder-only Transformer — трансформер, который генерирует текст только слева направо:
+Учебная модель — авторегрессионный трансформер с архитектурой **decoder-only**. Для каждого следующего токена он использует только предшествующий контекст.
 
-| 🧬 Приём | 📦 Откуда | ⚡ Зачем |
+| Приём | Где встречается | Какую задачу решает |
 |---|---|---|
-| **RoPE** — поворотные позиционные эмбеддинги | LLaMA, Mistral, Qwen | Относительная позиция без выученных параметров |
-| **RMSNorm** | LLaMA, Mistral, Gemma | На ~15% быстрее LayerNorm, качество то же |
-| **SwiGLU** | PaLM, LLaMA, Gemini | Учится, какую информацию пропустить, какую зажать |
-| **Pre-norm** | GPT-3 и все современные | Обучение не разваливается на 100+ слоях |
-| **AdamW** | GPT-3+ | Обобщается лучше обычного Adam |
-| **BPE** | GPT-2/3/4 | Ест любой текст. Даже незнакомые слова и эмодзи |
-| **Weight tying** | GPT-2/3 | Минус ~30% параметров, сигнал обучения сильнее |
-| **Mixed precision** | Все боевые LLM | В 2 раза быстрее, вдвое меньше памяти, качество то же |
+| **RoPE** — поворотное позиционное кодирование | LLaMA, Mistral, Qwen | Учитывают относительные позиции токенов при вычислении внимания |
+| **RMSNorm** | LLaMA, Mistral, Gemma | Нормализует активации по среднеквадратичному значению |
+| **SwiGLU** | PaLM, LLaMA | Позволяет регулировать вклад признаков |
+| **Pre-norm** | GPT-3, LLaMA | Помогает обучать глубокие трансформеры |
+| **AdamW** | Обучение трансформеров | Отделяет уменьшение весов (weight decay) от шага по градиенту |
+| **Байтовый BPE** | Токенизаторы семейства GPT | Кодирует даже незнакомые слова и эмодзи |
+| **Связывание весов (weight tying)** | GPT-2 | Входные эмбеддинги и выходной слой используют одну матрицу |
+| **Смешанная точность (mixed precision)** | Обучение LLM на GPU | Сокращает расход памяти и ускоряет часть вычислений |
 
-> ℹ️ Архитектуры GPT-4 и Claude закрытые. Этот курс учит лучшей **публично подтверждённой** схеме: как у LLaMA 3, Mistral и Qwen 2.5.
+> В качестве ориентиров здесь взяты открыто описанные архитектуры LLaMA, Mistral и Qwen. По ним можно изучить устройство LLM, даже когда детали конкретной модели, например GPT-4, закрыты.
 
 ---
 
@@ -123,87 +123,75 @@ cd how-to-train-your-gpt
 # 2. Окружение
 python -m venv gpt_env
 source gpt_env/bin/activate          # Mac/Linux
-# gpt_env\Scripts\activate           # Windows
+# .\gpt_env\Scripts\Activate.ps1    # PowerShell в Windows
 
-# 3. Зависимости (CPU. Для GPU — см. главу 1)
-pip install torch tiktoken datasets numpy matplotlib --index-url https://download.pytorch.org/whl/cpu
+# 3. Установи зависимости (вариант для GPU см. в главе 1)
+python -m pip install -r requirements.txt
 
-# Или через файл
-pip install -r requirements.txt
-
-# 4. Проверь GPU (не обязательно, но приятно)
-python -c "import torch; print(f'CUDA: {torch.cuda.is_available()}')"
-
-# 5. Читай
-open chapters/00_overview.md
+# 4. Проверь, доступна ли CUDA
+python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-Запусти обучение:
+Начни с [главы 0](chapters/00_overview.md). Чтобы запустить обучение целиком, выполни:
 
 ```bash
 python main.py
 ```
 
-По умолчанию стоит крошечный конфиг (`d_model=256`, 4 слоя). На CPU это минуты. Конфиг масштаба GPT-2 (151M параметров, 768 размерностей, 12 слоёв) лежит в `main.py` закомментированным — раскомментируй, если есть GPU.
-
-> 💻 Дефолт — крошечная модель (`d_model=256`, 4 слоя, 17M параметров), на CPU укладывается в минуты. Полный масштаб GPT-2 (151M, 768, 12 слоёв) — правь конфиг в `main.py`. Без GPU туда лучше не лезть.
+По умолчанию используется модель с четырьмя слоями, размерностью 256 и примерно 17 млн параметров. Её можно обучать на CPU. В `main.py` есть и конфигурация покрупнее — 12 слоёв, размерность 768 и около 152 млн параметров. Для неё удобнее GPU. Время обучения зависит от устройства.
 
 ---
 
 ## 📓 Jupyter-ноутбуки
 
-К главам есть живые ноутбуки. Там почти нет текста — чистый код сверху вниз. Учебник объясняет зачем. Ноутбук показывает, как это происходит.
-
-Весь проект гоняем на маленьком датасете, чтобы обучение было видно за минуты, а не за недели. Каждый ноутбук самодостаточный. Открыл, Run All — смотришь, как модель учится.
+В папке `notebooks/` есть ноутбуки к практическим главам 2–9. В главе можно разобрать формулу, а в соответствующем ноутбуке — подставить другие числа, выполнить ячейку и посмотреть, что изменилось.
 
 ```bash
-# Поставь всё нужное
-pip install jupyter tiktoken torch numpy datasets matplotlib --index-url https://download.pytorch.org/whl/cpu
-
-# Начни с главы 2 (tokenization)
+# В активированном окружении, из корня репозитория
+python -m pip install -r requirements.txt
 jupyter notebook notebooks/02_tokenization.ipynb
 ```
 
-Ноутбуки лежат в `notebooks/`, по одному на главу. Открой любой и жми **Cell → Run All**.
+Чтобы выполнить ноутбук целиком, выбери **Run All** («Выполнить все ячейки»).
 
 ---
 
 ## 📚 Разборы тем
 
-У каждой идеи в курсе есть отдельный файл в `explanations and examples WIP/`. Максимально простой язык. Сначала аналогия, формулы потом. В каждом файле: что это, где стоит, зачем, когда включать, и как — с кодом, который запускается.
+Каждый файл в `explanations and examples WIP/` посвящён одной теме. Сначала идёт аналогия, затем пример на числах или в коде. Можно открыть любой разбор отдельно, если застрял на соответствующей главе.
 
-Последние два файла — рассказы. «Путь токена» ведёт одно предложение через всю модель. «Полная история» собирает все куски в 22 частях. Читай их после глав, когда захочешь увидеть, как всё сходится.
+Два последних текста связывают темы. «Путь токена» ведёт одно предложение через всю модель, а «Полная история» показывает в 22 частях, как работают её компоненты.
 
 | Тема | Файл | О чём |
 |---|---|---|
 | RoPE | [rope.md](explanations%20and%20examples%20WIP/rope.md) | Как порядок слов кодируется поворотом |
-| Attention | [attention.md](explanations%20and%20examples%20WIP/attention.md) | По шагам, на примере из 3 токенов |
+| Механизм внимания | [attention.md](explanations%20and%20examples%20WIP/attention.md) | По шагам, на примере из 3 токенов |
 | BPE | [bpe_tokenization.md](explanations%20and%20examples%20WIP/bpe_tokenization.md) | Как текст становится токенами |
-| Embeddings | [embeddings.md](explanations%20and%20examples%20WIP/embeddings.md) | Как числа становятся смыслом |
+| Эмбеддинги | [embeddings.md](explanations%20and%20examples%20WIP/embeddings.md) | Как числа становятся смыслом |
 | RMSNorm | [rmsnorm.md](explanations%20and%20examples%20WIP/rmsnorm.md) | Нормализация проще и быстрее |
-| SwiGLU | [swiglu.md](explanations%20and%20examples%20WIP/swiglu.md) | Активация с вентилем, которая обошла ReLU |
-| Causal mask | [causal_masking.md](explanations%20and%20examples%20WIP/causal_masking.md) | Нельзя подглядывать в будущее |
-| Residual | [residual_connections.md](explanations%20and%20examples%20WIP/residual_connections.md) | Трасса для градиента |
-| KV cache | [kv_cache.md](explanations%20and%20examples%20WIP/kv_cache.md) | Чтобы генерация не тормозила |
-| Sampling | [sampling.md](explanations%20and%20examples%20WIP/sampling.md) | Temperature, top-k, top-p |
-| Mixed precision | [mixed_precision.md](explanations%20and%20examples%20WIP/mixed_precision.md) | Быстрее без потери качества |
+| SwiGLU | [swiglu.md](explanations%20and%20examples%20WIP/swiglu.md) | Как вентиль управляет вкладом признаков |
+| Каузальная маска (causal mask) | [causal_masking.md](explanations%20and%20examples%20WIP/causal_masking.md) | Нельзя подглядывать в будущее |
+| Остаточные связи | [residual_connections.md](explanations%20and%20examples%20WIP/residual_connections.md) | Как градиент проходит через несколько слоёв |
+| KV-кэш (KV cache) | [kv_cache.md](explanations%20and%20examples%20WIP/kv_cache.md) | Как повторно использовать ключи и значения при генерации |
+| Сэмплирование (sampling) | [sampling.md](explanations%20and%20examples%20WIP/sampling.md) | Температура, top-k, top-p |
+| Смешанная точность | [mixed_precision.md](explanations%20and%20examples%20WIP/mixed_precision.md) | Какие вычисления можно выполнять с меньшей точностью |
 | AdamW | [adamw.md](explanations%20and%20examples%20WIP/adamw.md) | Оптимизатор, которым учат LLM |
-| Weight tying | [weight_tying.md](explanations%20and%20examples%20WIP/weight_tying.md) | Две роли, одна матрица |
-| Gradient clipping | [gradient_clipping.md](explanations%20and%20examples%20WIP/gradient_clipping.md) | Чтобы обучение не взрывалось |
-| Cosine warmup | [cosine_warmup.md](explanations%20and%20examples%20WIP/cosine_warmup.md) | Как крутят learning rate |
+| Связывание весов | [weight_tying.md](explanations%20and%20examples%20WIP/weight_tying.md) | Две роли, одна матрица |
+| Ограничение нормы градиента (gradient clipping) | [gradient_clipping.md](explanations%20and%20examples%20WIP/gradient_clipping.md) | Чтобы обучение не взрывалось |
+| Разогрев и косинусное расписание | [cosine_warmup.md](explanations%20and%20examples%20WIP/cosine_warmup.md) | Как меняется скорость обучения (learning rate) |
 | Pre-norm | [pre_norm.md](explanations%20and%20examples%20WIP/pre_norm.md) | Где ставить нормализацию |
-| Grouped Query Attention | [grouped_query_attention.md](explanations%20and%20examples%20WIP/grouped_query_attention.md) | MHA vs GQA vs MQA |
-| Flash Attention | [flash_attention.md](explanations%20and%20examples%20WIP/flash_attention.md) | Почему обучение ускоряется в ~4 раза |
-| Кривые лосса | [how_to_read_loss.md](explanations%20and%20examples%20WIP/how_to_read_loss.md) | Как по лоссу понять, что сломалось |
-| Mixture of Experts | [mixture_of_experts.md](explanations%20and%20examples%20WIP/mixture_of_experts.md) | Как MoE растит модель через редкую маршрутизацию |
-| Speculative decoding | [speculative_decoding.md](explanations%20and%20examples%20WIP/speculative_decoding.md) | Генерация в 2–3 раза быстрее с черновой моделью |
-| Perplexity | [perplexity.md](explanations%20and%20examples%20WIP/perplexity.md) | Одно число, которым меряют модель |
-| Beam search | [beam_search.md](explanations%20and%20examples%20WIP/beam_search.md) | Несколько кандидатов вместо одного |
+| Grouped-Query Attention (GQA) | [grouped_query_attention.md](explanations%20and%20examples%20WIP/grouped_query_attention.md) | Чем отличаются MHA, GQA и MQA |
+| FlashAttention | [flash_attention.md](explanations%20and%20examples%20WIP/flash_attention.md) | Как уменьшить обмен данными с памятью GPU |
+| Графики потерь (loss curves) | [how_to_read_loss.md](explanations%20and%20examples%20WIP/how_to_read_loss.md) | Что говорят графики потерь на обучении и валидации |
+| Смесь экспертов (Mixture of Experts, MoE) | [mixture_of_experts.md](explanations%20and%20examples%20WIP/mixture_of_experts.md) | Как MoE выбирает экспертов для каждого токена |
+| Спекулятивное декодирование (speculative decoding) | [speculative_decoding.md](explanations%20and%20examples%20WIP/speculative_decoding.md) | Как черновая модель предлагает токены, а основная проверяет их |
+| Перплексия (perplexity) | [perplexity.md](explanations%20and%20examples%20WIP/perplexity.md) | Насколько уверенно модель предсказывает токены проверочного текста |
+| Лучевой поиск (beam search) | [beam_search.md](explanations%20and%20examples%20WIP/beam_search.md) | Несколько кандидатов вместо одного |
 | Шпаргалка | [cheatsheet.md](explanations%20and%20examples%20WIP/cheatsheet.md) | Формулы и гиперпараметры в одном месте |
-| FAQ | [faq.md](explanations%20and%20examples%20WIP/faq.md) | Типичные поломки |
-| Encoder vs decoder | [encoder_decoder_architectures.md](explanations%20and%20examples%20WIP/encoder_decoder_architectures.md) | GPT vs BERT vs T5 |
+| FAQ | [faq.md](explanations%20and%20examples%20WIP/faq.md) | Ответы на частые вопросы об обучении |
+| Энкодер и декодер | [encoder_decoder_architectures.md](explanations%20and%20examples%20WIP/encoder_decoder_architectures.md) | Чем различаются GPT, BERT и T5 |
 | 📖 **Путь токена** | [a_tokens_journey.md](explanations%20and%20examples%20WIP/a_tokens_journey.md) | Одно предложение через каждый слой |
-| 📖 **Полная история** | [the_complete_story.md](explanations%20and%20examples%20WIP/the_complete_story.md) | Весь рассказ: 22 части, ~7800 слов |
+| 📖 **Полная история** | [the_complete_story.md](explanations%20and%20examples%20WIP/the_complete_story.md) | Вся модель в 22 частях |
 
 ---
 
@@ -213,24 +201,24 @@ jupyter notebook notebooks/02_tokenization.ipynb
 
 | Шаг | Формат | Зачем |
 |---|---|---|
-| 1️⃣ **Аналогия** | Простой язык, уровень пятилетки | Сначала чуйка, потом формулы |
-| 2️⃣ **Пример на числах** | Конкретные цифры гоняются через кусок модели | Видно, что происходит |
-| 3️⃣ **Код с комментариями** | У каждой строки: `ЧТО` + `ЗАЧЕМ` | Понятно каждое решение |
+| 1️⃣ **Аналогия** | Простой язык, уровень пятилетки | Понять идею до знакомства с формулой |
+| 2️⃣ **Пример на числах** | Считаем шаг за шагом на нескольких числах | Видно, что происходит |
+| 3️⃣ **Код с комментариями** | Что делает строка и зачем она нужна | Понятно каждое решение |
 | 4️⃣ **Схема** | Mermaid или ASCII | Поток данных на картинке |
 
 > 💡 **Совет:** потерялся в коде — вернись к аналогии. Запутался в формуле — прыгни в пример на числах.
 
 ---
 
-## ✨ Чем это не обычный туториал
+## ✨ Как устроены объяснения
 
 | Что сравниваем | 😴 Обычный туториал | 🔥 Этот гайд |
 |---|---|---|
-| **Глубина** | «Attention помогает модели фокусироваться» | 8 шагов на числах + зачем `1/√d_k` + картинка маски |
+| **Глубина** | «Attention помогает модели фокусироваться» | Пример из восьми шагов: масштабирование на `1/√d_k` и схема каузальной маски |
 | **Комментарии** | Почти нет | Каждая строка: ЧТО и ЗАЧЕМ |
 | **Техника** | Как GPT-2 (2019) | Как LLaMA 3 (2024): RoPE, RMSNorm, SwiGLU |
-| **Обучение** | HuggingFace Trainer | Свой цикл: AdamW, cosine warmup, mixed precision, накопление градиента |
-| **Генерация** | `model.generate()` | Temperature, top-k, top-p, beam search, KV cache — с разбором |
+| **Обучение** | Hugging Face Trainer | Свой цикл: AdamW, разогрев и косинусное расписание, смешанная точность, накопление градиентов |
+| **Генерация** | `model.generate()` | Температура, top-k, top-p, лучевой поиск, KV-кэш — с разбором |
 | **Для кого** | Люди из ML | Питонисты без опыта в ML |
 | **Схемы** | Нет | Mermaid, ASCII-матрицы, примеры на числах |
 
@@ -238,28 +226,30 @@ jupyter notebook notebooks/02_tokenization.ipynb
 
 ## 🎯 Чему научишься
 
-- ✅ Объяснить, как GPT-4 режет текст через BPE
+- ✅ Объяснить, как BPE-токенизатор разбивает текст на токены
 - ✅ Понять, почему RoPE, RMSNorm и SwiGLU вытеснили старые приёмы
-- ✅ Посчитать attention руками на предложении из 3 токенов
-- ✅ Отладить цикл обучения Transformer (скачки лосса, плоская линия, переобучение)
-- ✅ Выбрать temperature, `top_k`, `top_p` под задачу
-- ✅ Понять, зачем KV cache в боевой генерации
+- ✅ Вручную вычислить веса внимания на предложении из 3 токенов
+- ✅ По графику потерь заметить скачки, остановку обучения или переобучение
+- ✅ Подобрать температуру, `top_k`, `top_p` под задачу
+- ✅ Понять, как KV-кэш ускоряет генерацию
 - ✅ Читать современные статьи по ML спокойно: все детали уже знакомы
 
 ---
 
 ## 🔮 Что делать после курса
 
+Для практики есть [отдельный раздел о дообучении (fine-tuning)](fine-tuning/README.md) с примерами LoRA, QLoRA и DPO.
+
 | Эксперимент | Что менять | Чему учит |
 |---|---|---|
-| **Больше модель** | `num_layers` 12 → 24 | Как глубина помогает рассуждать |
-| **Больше данных** | BookCorpus, C4, The Pile | Как качество и разнообразие данных бьют в результат |
-| **Flash Attention** | Поставить `flash-attn`, подменить attention | Обучение в 2–5 раз быстрее, длиннее контекст |
-| **Grouped Query Attention** | `num_kv_heads` меньше, чем `num_heads` | Как Mistral делает дешёвую генерацию |
-| **LoRA** | Низкоранговые адаптеры | Подстроить модель, не уча заново целиком |
-| **RLHF / DPO** | Модель награды / предпочтения | Как ChatGPT учится слушаться инструкций |
-| **KV cache** | Держать ключи и значения между шагами | Генерация на порядки быстрее |
-| **Mixture of Experts** | Гнать токены в разные FFN-эксперты | Как GPT-4 масштабируется до триллионов параметров |
+| **Более глубокая модель** | `num_layers` 12 → 24 | Как число слоёв влияет на качество ответов |
+| **Больше данных** | BookCorpus, C4, The Pile | Как качество и разнообразие данных влияют на результат |
+| **FlashAttention** | Заменить вычисление внимания на FlashAttention | Как меняются расход памяти и время шага |
+| **Grouped-Query Attention (GQA)** | `num_kv_heads` меньше, чем `num_heads` | Как общие ключи и значения сокращают размер KV-кэша |
+| **LoRA** | Низкоранговые адаптеры | Дообучать небольшие адаптеры под задачу |
+| **RLHF / DPO** | Модель вознаграждения или пары предпочтений | Как учитывать предпочтения людей при обучении |
+| **KV-кэш** | Держать ключи и значения между шагами | Как меняется время генерации с ростом контекста |
+| **Mixture of Experts** | Направлять токены в разные сети-эксперты | Как увеличивать общее число параметров, задействуя лишь часть из них для каждого токена |
 
 ---
 
@@ -272,19 +262,19 @@ jupyter notebook notebooks/02_tokenization.ipynb
 ├── 📋 requirements.txt       ← зависимости одной командой
 ├── 📂 chapters/
 │   ├── 🏠 00_overview.md     ← что такое GPT и зачем его собирать
-│   ├── 🔧 01_setup.md        ← инструменты, GPU vs CPU, venv
+│   ├── 🔧 01_setup.md        ← инструменты, GPU и CPU, venv
 │   ├── 🔪 02_tokenization.md ← BPE, EOS, эмодзи
 │   ├── 🧊 03_embeddings.md   ← как числа становятся смыслом
 │   ├── 📍 04_positional_encoding.md ← RoPE, пример, theta
-│   ├── 🧠 05_attention.md    ← ⭐ ЯДРО (~713 строк). Q, K, V, scaling, маска
-│   ├── 🧱 06_transformer_block.md ← RMSNorm, SwiGLU, residual, pre vs post
-│   ├── 🏗️ 07_gpt_model.md    ← модель 151M, weight tying, logits
-│   ├── 🏋️ 08_training.md     ← cross-entropy, backprop, AdamW, cosine warmup
-│   ├── 🎤 09_inference.md    ← KV cache, temperature, top-k/p, beam search
+│   ├── 🧠 05_attention.md    ← Q, K, V, масштабирование и маска
+│   ├── 🧱 06_transformer_block.md ← RMSNorm, SwiGLU, остаточные связи и нормализация
+│   ├── 🏗️ 07_gpt_model.md    ← модель на 152 млн параметров, общие веса и логиты
+│   ├── 🏋️ 08_training.md     ← кросс-энтропия, обратный проход, AdamW и расписание скорости обучения
+│   ├── 🎤 09_inference.md    ← KV-кэш, температура, top-k, top-p и лучевой поиск
 │   ├── 📜 10_full_script.md  ← про main.py
 │   └── 📊 11_glossary.md     ← откуда детали, разбор параметров
 ├── 📓 notebooks/             ← Jupyter, по главе
-│   ├── 🎨 attention_visualized.ipynb ← веса attention на картинке
+│   ├── 🎨 attention_visualized.ipynb ← визуализация весов внимания
 │   └── ☁️ colab_train.ipynb  ← обучение в облаке в один клик
 ├── 🎯 fine-tuning/           ← дообучение: LoRA, QLoRA, данные
 │   ├── 📄 README.md
@@ -293,6 +283,8 @@ jupyter notebook notebooks/02_tokenization.ipynb
 │   ├── 03_qlora_explained.md
 │   ├── 04_data_preparation.md
 │   ├── 05_full_finetune.md
+│   ├── 06_dpo_explained.md
+│   ├── 07_prompt_vs_finetune.md
 │   └── 📓 notebooks/lora_finetune.ipynb
 ├── 📚 explanations and examples WIP/ ← отдельные разборы (28 тем)
 └── 📄 CONTRIBUTING.md

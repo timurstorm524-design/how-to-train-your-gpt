@@ -23,7 +23,7 @@ def find_device():
     return torch.device("cpu")
 
 
-# ===== ПОВОРОТНЫЕ ПОЗИЦИИ (RoPE) =====
+# ===== ПОВОРОТНОЕ ПОЗИЦИОННОЕ КОДИРОВАНИЕ (RoPE) =====
 class RotaryPositionalEmbedding(nn.Module):
     def __init__(self, d_model, max_seq_len=2048, theta=10000.0):
         super().__init__()
@@ -37,7 +37,6 @@ class RotaryPositionalEmbedding(nn.Module):
         self.register_buffer("sin_cached", emb.sin())
 
     @staticmethod
-    @staticmethod
     def rotate_half(x):
         x_even = x[..., 0::2]
         x_odd  = x[..., 1::2]
@@ -49,7 +48,7 @@ class RotaryPositionalEmbedding(nn.Module):
         return (x * cos) + (self.rotate_half(x) * sin)
 
 
-# ===== CAUSAL MASK — маска «не смотри в будущее» =====
+# ===== КАУЗАЛЬНАЯ МАСКА (CAUSAL MASK) =====
 def create_causal_mask(seq_len, device):
     mask = torch.tril(torch.ones(seq_len, seq_len, device=device))
     return mask.view(1, 1, seq_len, seq_len)
@@ -67,7 +66,7 @@ class RMSNorm(nn.Module):
         return x * rms * self.weight
 
 
-# ===== SwiGLU — слой feed-forward =====
+# ===== СЕТЬ ПРЯМОГО РАСПРОСТРАНЕНИЯ (FFN) СО SwiGLU =====
 class SwiGLU(nn.Module):
     def __init__(self, d_model, expansion_factor=4):
         super().__init__()
@@ -80,7 +79,7 @@ class SwiGLU(nn.Module):
         return self.w3(F.silu(self.w1(x)) * self.w2(x))
 
 
-# ===== MULTI-HEAD ATTENTION =====
+# ===== МНОГОГОЛОВОЕ ВНИМАНИЕ (MULTI-HEAD ATTENTION) =====
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_model, num_heads, dropout=0.1):
         super().__init__()
@@ -115,7 +114,7 @@ class MultiHeadAttention(nn.Module):
         return output
 
 
-# ===== БЛОК TRANSFORMER =====
+# ===== БЛОК ТРАНСФОРМЕРА =====
 class TransformerBlock(nn.Module):
     def __init__(self, d_model, num_heads, dropout=0.1):
         super().__init__()
@@ -274,7 +273,7 @@ def load_training_data(max_samples=None):
     return texts
 
 
-# ===== РАСПИСАНИЕ LEARNING RATE =====
+# ===== РАСПИСАНИЕ СКОРОСТИ ОБУЧЕНИЯ (LEARNING RATE) =====
 class CosineWarmupScheduler:
     def __init__(self, optimizer, warmup_steps, max_steps, max_lr=3e-4, min_lr=1e-5):
         self.optimizer = optimizer
@@ -359,7 +358,7 @@ def train(model, train_dataset, config, device, steps=500):
                 step += 1
                 if step % 50 == 0 or step == 1:
                     elapsed = time.time() - start
-                    print(f"Шаг {step:>4d} | Лосс: {loss.item() * config.grad_accum_steps:.4f} | Время: {elapsed:.0f}с")
+                    print(f"Шаг {step:>4d} | Потери (loss): {loss.item() * config.grad_accum_steps:.4f} | Время: {elapsed:.0f} с")
                     loss_history.append((step, loss.item() * config.grad_accum_steps))
     print(f"\nГотово. Всего {time.time() - start:.0f} с.")
     return loss_history
@@ -370,20 +369,20 @@ def plot_loss(loss_history, save_path="loss_curve.png"):
     plt.figure(figsize=(10, 4))
     plt.plot(steps, losses)
     plt.xlabel("Шаг")
-    plt.ylabel("Лосс")
-    plt.title("Лосс на обучении")
+    plt.ylabel("Значение функции потерь (loss)")
+    plt.title("Потери на обучающей выборке")
     plt.grid(True, alpha=0.3)
     plt.tight_layout()
     plt.savefig(save_path, dpi=100)
     plt.close()
-    print(f"Кривая лосса сохранена в {save_path}")
+    print(f"График потерь сохранён в {save_path}")
 
 
-# ===== MAIN =====
+# ===== ЗАПУСК ОБУЧЕНИЯ И ГЕНЕРАЦИИ =====
 def main():
     print("Как обучить своего GPT\n")
 
-    # КРОШЕЧНАЯ МОДЕЛЬ (едет на CPU, ~2–5 минут)
+    # УЧЕБНАЯ МОДЕЛЬ (можно запустить на CPU)
     config = GPTConfig(
         d_model=256, num_heads=4, num_layers=4, max_seq_len=128,
         batch_size=4, grad_accum_steps=2, max_steps=500,
@@ -429,7 +428,7 @@ def main():
         output_ids = model.generate(input_ids, max_new_tokens=50, temperature=0.8, top_k=50)
         text = tokenizer.decode(output_ids[0].tolist())
         print(f"Промпт: {prompt}")
-        print(f"Выход: {text}")
+        print(f"Результат генерации: {text}")
         print("-" * 50)
         print()
 
