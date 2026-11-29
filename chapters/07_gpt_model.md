@@ -1,28 +1,26 @@
-# Глава 7 — Целая модель GPT
+# Глава 7 — Собираем GPT
 
 ## Что собираем
 
-После шести глав с деталями склеиваем их в **целую языковую модель**. По схеме это тот же класс, что LLaMA 3, Mistral и Qwen 2.5 — ужатый, чтобы влез на твою GPU.
-
-`GPT` — языковая модель. `Decoder-only` — только декодер: смотрит на уже написанное и продолжает вправо, без encoder.
+Теперь объединим детали из предыдущих глав в языковую модель **GPT** (Generative Pre-trained Transformer). Она относится к тому же семейству архитектур из блоков декодера (decoder-only), что LLaMA и Mistral. На каждой позиции модель получает только предшествующий контекст и сам токен, а предсказывает следующий.
 
 ```mermaid
 graph TD
-    Input["Вход: ID токенов<br/>[batch, seq]"] --> Emb["Token Embedding<br/>[batch, seq, d_model]"]
+    Input["Вход: ID токенов<br/>[batch, seq]"] --> Emb["Эмбеддинги токенов<br/>[batch, seq, d_model]"]
     Emb --> Drop["Dropout"]
-    Drop --> TB1["Блок Transformer 1"]
-    TB1 --> TB2["Блок Transformer 2"]
+    Drop --> TB1["Блок трансформера 1"]
+    TB1 --> TB2["Блок трансформера 2"]
     TB2 --> Dots["..."]
-    Dots --> TBN["Блок Transformer N"]
+    Dots --> TBN["Блок трансформера N"]
     TBN --> FN["Финальный RMSNorm"]
-    FN --> Head["LM Head<br/>[batch, seq, vocab_size]"]
-    Head --> Loss["Cross-Entropy Loss<br/>(на обучении)"]
-    Head --> Sample["Сэмпл следующего токена<br/>(на генерации)"]
+    FN --> Head["Выходная проекция<br/>[batch, seq, vocab_size]"]
+    Head --> Loss["Кросс-энтропия<br/>(при обучении)"]
+    Head --> Sample["Выбор следующего токена<br/>(при генерации)"]
 ```
 
-`Token` — кусок текста после `tokenizer` (нарезка текста). `Embedding` — вектор токена. `Dropout` — на обучении случайно обнуляет часть сигналов. `Transformer` — блок: `attention` (внимание) + `FFN` (feed-forward) + `residual` (остаточная связь). `RMSNorm` — нормализация по RMS. `lm_head` — выходная голова: из `d_model` в словарь. `Logits` — сырые оценки до softmax. `Loss` — число «насколько ошиблись». `d_model` — размерность вектора.
+На вход подаются ID токенов. Таблица эмбеддингов переводит их в векторы размерности `d_model`. После блоков трансформера и нормализации выходной слой `lm_head` даёт по оценке для каждого токена словаря. Эти оценки до softmax называются **логитами** (logits). Для обучения их сравнивают с правильными ответами с помощью функции потерь.
 
-## Конфиг — «рецепт» модели
+## Конфигурация модели
 
 ```python
 from dataclasses import dataclass
@@ -38,22 +36,22 @@ class GPTConfig:
     vocab_size: int = 50257        # ЧТО: 50 257 уникальных токенов в словаре GPT-2
     d_model: int = 768             # ЧТО: Каждый токен становится вектором на 768
                                    # ЗАЧЕМ: Больше = тоньше оттенки смысла, больше счёта
-    num_heads: int = 12            # ЧТО: 12 голов attention (12 × 64 = 768)
-    num_layers: int = 12           # ЧТО: 12 блоков transformer друг на друге
-                                   # ЗАЧЕМ: Глубже = лучше рассуждает, труднее учить
+    num_heads: int = 12            # ЧТО: 12 голов внимания (12 × 64 = 768)
+    num_layers: int = 12           # ЧТО: 12 последовательных блоков трансформера
+                                   # ЗАЧЕМ: Больше слоёв — больше преобразований и вычислений
     max_seq_len: int = 1024        # ЧТО: Сколько токенов модель ест за раз
 
     # ===== Регуляризация (чтобы не переобучиться) =====
     dropout: float = 0.1           # ЧТО: На обучении случайно выключать 10% нейронов
-    embd_dropout: float = 0.1      # ЧТО: Dropout сразу после lookup embedding
+    embd_dropout: float = 0.1      # ЧТО: Dropout сразу после выбора эмбеддингов
 
     # ===== Обучение =====
     learning_rate: float = 3e-4    # ЧТО: Размер шага обновления весов
-    weight_decay: float = 0.1      # ЧТО: Штраф за большие веса (L2-регуляризация)
+    weight_decay: float = 0.1      # ЧТО: Затухание весов в AdamW, отдельно от градиентного шага
     warmup_steps: int = 2000       # ЧТО: Первые 2000 шагов плавно поднимаем LR
     max_steps: int = 100000        # ЧТО: Всего итераций обучения
     batch_size: int = 8            # ЧТО: Сколько последовательностей на шаг GPU
-    grad_accum_steps: int = 4      # ЧТО: Накопить градиент (эффективный batch = 8×4 = 32)
+    grad_accum_steps: int = 4      # ЧТО: Накопить градиент (эффективный размер батча = 8×4 = 32)
     betas: tuple = (0.9, 0.95)    # ЧТО: Коэффициенты момента AdamW
     eps: float = 1e-8              # ЧТО: Маленькая константа, чтобы не делить на ноль
 
@@ -65,11 +63,11 @@ class GPTConfig:
         )
 ```
 
-`num_heads` — число голов attention. `head_dim` здесь = `d_model / num_heads`.
+`num_heads` — число голов внимания. `head_dim` здесь = `d_model / num_heads`.
 
-## Целая модель GPT
+## Полная модель GPT
 
-`Weight tying` — общие веса у embedding и lm_head. `Softmax` в `generate` превращает logits в вероятности. `Causal mask` — маска «не подглядывай в будущее». `RoPE` живёт внутри блоков, не в этом классе.
+Входная таблица эмбеддингов и выходной слой `lm_head` используют одну матрицу весов (weight tying). Причинная маска ограничивает доступ к будущим токенам, а за кодирование позиции с помощью RoPE отвечают блоки внимания.
 
 ```python
 import torch
@@ -79,12 +77,12 @@ import torch.nn.functional as F
 
 class GPT(nn.Module):
     """
-    ЧТО: Полная decoder-only языковая модель на Transformer.
+    ЧТО: Языковая модель на основе декодера трансформера.
     ЗАЧЕМ: Один класс склеивает всё, что мы собрали:
-         embedding → N× блоков transformer → выходная проекция.
+         эмбеддинги → N блоков трансформера → выходная проекция.
 
          Decoder-only значит: текст идёт слева направо
-         (causal / авторегрессия), без encoder, который
+         (авторегрессия), без энкодера, который
          смотрел бы на всю последовательность сразу.
 
          Тот же класс архитектуры, что:
@@ -96,23 +94,22 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
 
-        # ===== 1. TOKEN EMBEDDING =====
+        # ===== 1. ЭМБЕДДИНГИ ТОКЕНОВ =====
         # ЧТО: Таблица: ID токена → плотный вектор
         # ЗАЧЕМ: Целые числа (ID) превратить в непрерывные векторы,
         #      с которыми умеет работать нейросеть.
         #      Форма: [50257, 768] — строка на каждый токен словаря
         self.token_embedding = nn.Embedding(config.vocab_size, config.d_model)
 
-        # ЧТО: Dropout на embedding
+        # ЧТО: Dropout для эмбеддингов
         # ЗАЧЕМ: Ранний dropout не даёт модели зазубрить
-        #      конкретные значения embedding на обучении
+        #      конкретные координаты эмбеддингов на обучении
         self.embd_dropout = nn.Dropout(config.embd_dropout)
 
         # ===== 2. БЛОКИ TRANSFORMER =====
-        # ЧТО: Стопка из N одинаковых слоёв transformer
+        # ЧТО: Последовательность из N блоков одинаковой архитектуры
         # ЗАЧЕМ: nn.ModuleList регистрирует каждый блок, чтобы PyTorch
-        #      вёл их параметры на обучении. Обычный список Python
-        #      НЕ попадёт в граф!
+        #      включил их параметры в model.parameters() и state_dict().
         #
         #      Каждый блок: RMSNorm → Attention(+residual) → RMSNorm → FFN(+residual)
         self.layers = nn.ModuleList([
@@ -143,12 +140,12 @@ class GPT(nn.Module):
         self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
 
         # ===== 5. WEIGHT TYING =====
-        # ЧТО: Общие веса у embedding и lm_head
-        # ЗАЧЕМ: Embedding: токен → вектор. lm_head: вектор → токен.
-        #      Это ОБРАТНЫЕ операции!
+        # ЧТО: Общие веса у таблицы эмбеддингов и lm_head
+        # ЗАЧЕМ: Эмбеддинг выбирает строку матрицы по ID. Выходной слой
+        #      сравнивает скрытый вектор со всеми строками этой матрицы.
         #
         #      Общие веса дают три плюса:
-        #      1. Экономия параметров: экономим 50257×768 = 38.6M
+        #      1. Экономия параметров: экономим 50257×768 = 38,6 млн
         #         (30% всей GPT-2 small!)
         #      2. Лучшая регуляризация: общая матрица получает
         #         градиент с двух сторон, представления токенов чище
@@ -168,7 +165,7 @@ class GPT(nn.Module):
         #      std 0.02 даёт значения в основном в [-0.04, 0.04] —
         #      золотая середина для Transformer.
         self.apply(self._init_weights)
-        print(f"GPT initialized with {self.get_num_params():,} parameters")
+        print(f"Модель GPT создана. Параметров: {self.get_num_params():,}")
 
     def _init_weights(self, module: nn.Module):
         """Инициализация весов по схеме GPT-2."""
@@ -180,7 +177,7 @@ class GPT(nn.Module):
             torch.nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def get_num_params(self) -> int:
-        """Посчитать все учимые параметры (веса + смещения)."""
+        """Посчитать все обучаемые параметры (веса + смещения)."""
         return sum(p.numel() for p in self.parameters())
 
     def forward(
@@ -198,25 +195,25 @@ class GPT(nn.Module):
 
         Возвращает:
             logits: [batch, seq_len, vocab_size] — сырые оценки предсказания
-            loss:   скаляр — cross-entropy (None, если targets нет)
+            loss:   скаляр — кросс-энтропия (None, если targets нет)
 
         Трюк «сдвиг на один»:
             Вход:    [The,  cat,  sat,  on,   the,  mat]
                       ↓     ↓     ↓     ↓     ↓     ↓
             Цель:    [cat,  sat,  on,   the,  mat,  ?]
-            Счёт:    P(cat|The) P(sat|The,cat) ... P(mat|The,cat,sat,on,the)
+            Прогноз: P(cat|The) P(sat|The,cat) ... P(mat|The,cat,sat,on,the)
 
         Датасет уже отдаёт сдвинутые targets — потери считаем на всех позициях.
         """
         batch_size, seq_len = input_ids.shape
 
-        # ===== 1. EMBED ТОКЕНОВ =====
+        # ===== 1. ПОЛУЧИТЬ ЭМБЕДДИНГИ =====
         # Вход:  [batch, seq] ID токенов
         # Выход: [batch, seq, d_model] непрерывные векторы
         x = self.token_embedding(input_ids)
         x = self.embd_dropout(x)
 
-        # ===== 2. СОБРАТЬ CAUSAL MASK =====
+        # ===== 2. СОЗДАТЬ ПРИЧИННУЮ МАСКУ =====
         # ЧТО: Нижнетреугольная маска: токен i видит только токены 0..i
         # ЗАЧЕМ: Без неё модель «списывает»: смотрит в будущие
         #      токены, когда угадывает следующий.
@@ -234,7 +231,7 @@ class GPT(nn.Module):
         x = self.final_norm(x)
 
         # ===== 5. ПРОЕКЦИЯ В СЛОВАРЬ =====
-        # ЧТО: Из «понимания» на d_model сделать оценки на vocab_size
+        # ЧТО: Преобразовать скрытый вектор в оценки всех токенов словаря
         # ЗАЧЕМ: На каждой позиции — оценка для каждого возможного следующего токена.
         #
         # Пример: logits[0, 3, 2603] = 9.2 значит:
@@ -242,7 +239,7 @@ class GPT(nn.Module):
         #   Выше оценка = модель считает этот токен вероятнее.
         logits = self.lm_head(x)  # [batch, seq_len, vocab_size]
 
-        # ===== 6. ПОСЧИТАТЬ LOSS (только обучение) =====
+        # ===== 6. ВЫЧИСЛИТЬ ПОТЕРИ, ЕСЛИ ПЕРЕДАНЫ ЦЕЛИ =====
         loss = None
         if targets is not None:
             # ЧТО: Сопоставить предсказания с целями. В наборе данных цели уже сдвинуты на один токен.
@@ -273,16 +270,14 @@ class GPT(nn.Module):
     ) -> torch.Tensor:
         """
         ЧТО: Дописать последовательность токен за токеном.
-        ЗАЧЕМ: На генерации будущих токенов ещё нет — цикл сам
-             держит causal-ограничение. temperature / top_k / top_p
-             крутят, насколько выбор следующего токена острый или широкий.
+        ЗАЧЕМ: при генерации вызываем forward для доступного контекста.
+             Температура, top_k и top_p управляют выбором продолжения.
+
         """
         self.eval()
         for _ in range(max_new_tokens):
-            if input_ids.shape[1] > self.config.max_seq_len:
-                input_ids = input_ids[:, -self.config.max_seq_len:]
-
-            logits, _ = self.forward(input_ids)
+            context = input_ids[:, -self.config.max_seq_len:]
+            logits, _ = self.forward(context)
             logits = logits[:, -1, :] / temperature
 
             if top_k is not None:
@@ -309,7 +304,7 @@ class GPT(nn.Module):
                 )
                 logits[indices_to_remove] = float("-inf")
 
-            # ===== СЭМПЛ СЛЕДУЮЩЕГО ТОКЕНА =====
+            # ===== ВЫБРАТЬ СЛЕДУЮЩИЙ ТОКЕН =====
             # ЧТО: logits → вероятности → выбрать один токен
             probs = F.softmax(logits, dim=-1)
             next_token = torch.multinomial(probs, num_samples=1)
@@ -320,24 +315,19 @@ class GPT(nn.Module):
         return input_ids
 ```
 
-## nn.Parameter vs register_buffer vs обычный атрибут
+## Параметр, буфер и обычный атрибут
 
-Частая путаница. Вот таблица без тумана:
+Что произойдёт с тензором, если модель сохранить или перенести на GPU? Это зависит от того, как его зарегистрировали в модуле.
 
-| Тип | Как создаётся | Оптимизатор видит? | В state_dict? | Едет с `.to(device)`? |
+| Тип | Как создаётся | Есть в `model.parameters()`? | Есть в `state_dict()`? | Переносится с `.to(device)`? |
 |---|---|---|---|---|
-| `nn.Parameter` | `nn.Parameter(tensor)` | Да | Да | Да |
-| `register_buffer` | `self.register_buffer("name", t)` | Нет | Да | Да |
+| Параметр | `self.w = nn.Parameter(tensor)` | Да | Да | Да |
+| Буфер | `self.register_buffer("name", tensor)` | Нет | Да, по умолчанию | Да |
 | Обычный атрибут | `self.x = tensor` | Нет | Нет | Нет |
 
-В нашей модели:
-- **nn.Parameter**: все веса (`nn.Linear`, `nn.Embedding` делают их сами)
-- **register_buffer**: кэши cos/sin у RoPE (не учатся, но должны ехать на GPU)
-- **Обычный**: объект config (не тензор, GPU не нужен)
+Веса линейных слоёв и эмбеддингов — параметры. Таблицы синусов и косинусов для RoPE — буферы: модель использует их на GPU, но их значения заданы заранее. Конфигурация `config` — обычный объект Python.
 
-`RoPE` — поворотное позиционное кодирование. `Softmax` — оценки → вероятности с суммой 1.
-
-## Как на самом деле выглядят logits
+## Как выглядят логиты
 
 ```python
 # После forward у logits форма [batch=1, seq=6, vocab=50257]:
@@ -348,18 +338,18 @@ logits[0, 5, :]  # Предсказания на позиции 5 (угадыв�
 #  "the" "a"   "an"       "mat"      "xyzzy"
 
 # После softmax: вероятности, сумма 1.0
-probs = softmax(logits[0, 5, :])
+probs = F.softmax(logits[0, 5, :], dim=-1)
 # [0.0001, 0.0001, 0.0003, ..., 0.45, ..., 0.0000]
 #                              ^^^^
 #                          у "mat" вероятность 45%
 
-# Топ предсказаний модели на позиции 5:
-top5_indices = torch.topk(logits[0, 5, :], 5).indices
-# → [2603, 4521, 1234, 8901, 345]  (ID токенов)
-# → ["mat", "rug", "floor", "table", "chair"]
+# Посмотрим пять самых вероятных продолжений и их вероятности:
+top5 = torch.topk(probs, 5)
+for token_id, probability in zip(top5.indices.tolist(), top5.values.tolist()):
+    print(tokenizer.decode([token_id]), probability)
 ```
 
 ---
 
-**Назад:** [Глава 6 — Блок Transformer](06_transformer_block.md)
+**Назад:** [Глава 6 — Блок трансформера](06_transformer_block.md)
 **Дальше:** [Глава 8 — Конвейер обучения](08_training.md)
